@@ -105,6 +105,11 @@ void main() {
 
     expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Rinde'), findsOneWidget);
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.title, 'Rinde');
+    expect(app.themeMode, ThemeMode.light);
   });
 
   testWidgets('authenticated startup opens Home shell with 5 tabs and navigates to /rates full-screen', (tester) async {

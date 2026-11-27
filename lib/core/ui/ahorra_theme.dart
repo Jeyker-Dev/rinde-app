@@ -13,6 +13,8 @@ class AhorraColors extends ThemeExtension<AhorraColors> {
     required this.positive,
     required this.negative,
     required this.warning,
+    required this.priceTag,
+    required this.onPriceTag,
   });
 
   final Color surfaceCard;
@@ -25,28 +27,38 @@ class AhorraColors extends ThemeExtension<AhorraColors> {
   final Color negative;
   final Color warning;
 
-  static const dark = AhorraColors(
-    surfaceCard: Color(0xFF131A2E),
-    surfaceHigh: Color(0xFF1B2440),
-    outlineDivider: Color(0xFF2A3350),
-    outlineControl: Color(0xFF64748B),
-    tagBcv: Color(0xFF60A5FA),
-    tagUsdt: Color(0xFF2DD4BF),
-    positive: Color(0xFF4ADE80),
-    negative: Color(0xFFF87171),
-    warning: Color(0xFFFBBF24),
-  );
+  /// Price-tag yellow. Background only, never a text color.
+  final Color priceTag;
+
+  /// Text on [priceTag]; stays dark in both modes so the tag keeps 10.6:1.
+  final Color onPriceTag;
 
   static const light = AhorraColors(
     surfaceCard: Color(0xFFFFFFFF),
-    surfaceHigh: Color(0xFFEEF0F5),
-    outlineDivider: Color(0xFFD9DCE5),
-    outlineControl: Color(0xFF6B7280),
-    tagBcv: Color(0xFF2563EB),
-    tagUsdt: Color(0xFF0F766E),
-    positive: Color(0xFF166534),
-    negative: Color(0xFFB91C1C),
-    warning: Color(0xFF92400E),
+    surfaceHigh: Color(0xFFF3EEE3),
+    outlineDivider: Color(0xFFE6DFD0),
+    outlineControl: Color(0xFF857F70),
+    tagBcv: Color(0xFF1F5FBF),
+    tagUsdt: Color(0xFF0E6E73),
+    positive: Color(0xFF276B2C),
+    negative: Color(0xFFB3261E),
+    warning: Color(0xFF8A5300),
+    priceTag: Color(0xFFF5C518),
+    onPriceTag: Color(0xFF1C1B17),
+  );
+
+  static const dark = AhorraColors(
+    surfaceCard: Color(0xFF1B1E17),
+    surfaceHigh: Color(0xFF252920),
+    outlineDivider: Color(0xFF333828),
+    outlineControl: Color(0xFF7E7A6C),
+    tagBcv: Color(0xFF7FB0FF),
+    tagUsdt: Color(0xFF4FD1C5),
+    positive: Color(0xFF7BC47F),
+    negative: Color(0xFFF28B82),
+    warning: Color(0xFFF2C94C),
+    priceTag: Color(0xFFF5C518),
+    onPriceTag: Color(0xFF1C1B17),
   );
 
   @override
@@ -60,6 +72,8 @@ class AhorraColors extends ThemeExtension<AhorraColors> {
     Color? positive,
     Color? negative,
     Color? warning,
+    Color? priceTag,
+    Color? onPriceTag,
   }) {
     return AhorraColors(
       surfaceCard: surfaceCard ?? this.surfaceCard,
@@ -71,6 +85,8 @@ class AhorraColors extends ThemeExtension<AhorraColors> {
       positive: positive ?? this.positive,
       negative: negative ?? this.negative,
       warning: warning ?? this.warning,
+      priceTag: priceTag ?? this.priceTag,
+      onPriceTag: onPriceTag ?? this.onPriceTag,
     );
   }
 
@@ -87,38 +103,51 @@ class AhorraColors extends ThemeExtension<AhorraColors> {
       positive: Color.lerp(positive, other.positive, t)!,
       negative: Color.lerp(negative, other.negative, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
+      priceTag: Color.lerp(priceTag, other.priceTag, t)!,
+      onPriceTag: Color.lerp(onPriceTag, other.onPriceTag, t)!,
     );
   }
 }
 
 extension AhorraThemeLookup on BuildContext {
   AhorraColors get ahorraColors =>
-      Theme.of(this).extension<AhorraColors>() ?? AhorraColors.dark;
+      Theme.of(this).extension<AhorraColors>() ?? AhorraColors.light;
 }
 
-/// Builds the Ahorra Material 3 light and dark themes from `stitch-design.md`.
+/// Builds the Rinde "Mercado" Material 3 themes from `stitch-design.md`.
+///
+/// Light is the default mode; dark follows the reference palette.
 abstract final class AhorraTheme {
   static const double cardRadius = 12;
   static const double pillRadius = 999;
 
-  static ThemeData dark() => _buildTheme(
-        brightness: Brightness.dark,
-        primary: const Color(0xFFA78BFA),
-        onPrimary: const Color(0xFF0B1020),
-        background: const Color(0xFF0B1020),
-        onSurface: const Color(0xFFE6E9F5),
-        onSurfaceMuted: const Color(0xFF9AA3BD),
-        colors: AhorraColors.dark,
-      );
+  /// Monospaced family for every money amount and rate, like a receipt.
+  static const String moneyFontFamily = 'DMMono';
 
   static ThemeData light() => _buildTheme(
         brightness: Brightness.light,
-        primary: const Color(0xFF7C3AED),
+        primary: const Color(0xFF1F7A4D),
         onPrimary: const Color(0xFFFFFFFF),
-        background: const Color(0xFFF7F7FA),
-        onSurface: const Color(0xFF151826),
-        onSurfaceMuted: const Color(0xFF5B6275),
+        background: const Color(0xFFFBF8F1),
+        onSurface: const Color(0xFF1C1B17),
+        onSurfaceMuted: const Color(0xFF5E5A50),
         colors: AhorraColors.light,
+      );
+
+  static ThemeData dark() => _buildTheme(
+        brightness: Brightness.dark,
+        primary: const Color(0xFF5CC98E),
+        onPrimary: const Color(0xFF12140F),
+        background: const Color(0xFF12140F),
+        onSurface: const Color(0xFFF1EEE4),
+        onSurfaceMuted: const Color(0xFFADA898),
+        colors: AhorraColors.dark,
+      );
+
+  /// Returns [style] set in DM Mono with tabular figures, for amounts and rates.
+  static TextStyle? money(TextStyle? style) => style?.copyWith(
+        fontFamily: moneyFontFamily,
+        fontFeatures: const [FontFeature.tabularFigures()],
       );
 
   static ThemeData _buildTheme({
@@ -154,10 +183,10 @@ abstract final class AhorraTheme {
 
     final textTheme = TextTheme(
       displayLarge: TextStyle(
-        fontFamily: 'Inter',
+        fontFamily: moneyFontFamily,
         fontSize: 32,
         height: 40 / 32,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         fontFeatures: const [FontFeature.tabularFigures()],
         color: onSurface,
       ),

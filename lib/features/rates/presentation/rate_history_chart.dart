@@ -119,7 +119,7 @@ class RateHistoryChart extends StatelessWidget {
                           );
                           return Text(
                             formatted,
-                            style: theme.textTheme.labelMedium,
+                            style: AhorraTheme.money(theme.textTheme.labelMedium),
                           );
                         },
                       ),

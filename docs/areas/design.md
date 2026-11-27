@@ -51,4 +51,5 @@ Stitch deriva sus propios tokens de Material 3: en Flutter mandan los hex, tama�
 - Verificar que los supermercados cobran en Bs a tasa BCV; de eso depende el cálculo `USDT a vender = USD × BCV ÷ tasa USDT/Bs` (+ margen por spread).
 - [x] Cargar este design system en Stitch.
 - [x] Regenerar en Stitch las pantallas aprobadas con el design system Mercado y capturar sus vistas actualizadas en [screens/](screens/).
-- Cambiar en Flutter el tema (colores, modo claro por defecto, DM Mono para montos), aplicar `PriceTag` / tickets y actualizar el nombre visible de la app a Rinde.
+- [x] Cambiar en Flutter el tema (colores, modo claro por defecto, DM Mono para montos), crear `PriceTag` y `TicketCard`, y actualizar el nombre visible de la app a Rinde.
+- Usar `PriceTag` y `TicketCard` cuando se construyan Compras y la `SellUsdtCard` (Fase 3).

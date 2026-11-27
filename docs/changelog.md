@@ -2,6 +2,7 @@
 
 ## 2026-11-27
 
+- **Tema Mercado en Flutter**: la app pasa al design system Mercado de `stitch-design.md`: modo claro por defecto (papel crema, verde billete) y paleta oscura de referencia, montos y tasas en DM Mono (fuente empaquetada en `assets/fonts/`, licencia OFL), nuevos componentes `PriceTag` y `TicketCard`, y nombre visible **Rinde** en el login, el título de la app y la etiqueta de Android.
 - **Diseño en Stitch (Mercado)**: se aplicó el design system **Mercado** (`assets/e5fae29435844a85ad9ce80bd4f5844b`, modo claro con papel crema, verde billete, `PriceTag` amarillo, borde de ticket dentado en compras y `SellUsdtCard`, montos en DM Mono y colores claros de categoría) a las 14 pantallas aprobadas en Stitch, guardando sus capturas actualizadas en `docs/areas/screens/`.
 
 ## 2026-11-25

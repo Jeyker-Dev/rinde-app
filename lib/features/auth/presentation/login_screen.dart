@@ -93,7 +93,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Ahorra',
+                      'Rinde',
                       style: theme.textTheme.headlineMedium,
                       textAlign: TextAlign.center,
                     ),

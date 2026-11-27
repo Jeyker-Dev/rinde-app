@@ -21,7 +21,7 @@ lib/
 │   ├── sync/       Cola de sincronización hacia la API (Fase 2)
 │   ├── network/    Configuración de API_BASE_URL, cliente Dio e interceptor single-flight de refresh
 │   ├── money/      Formateo es_VE con Decimal (sin double)
-│   └── ui/         Tema Material 3 (stitch-design.md) y componentes compartidos (RateChip, StaleRateBanner, CurrencyTag)
+│   └── ui/         Tema Material 3 (stitch-design.md) y componentes compartidos (RateChip, StaleRateBanner, CurrencyTag, PriceTag, TicketCard)
 └── features/
     └── <feature>/  rates, income, expenses, shopping, products, goals, home, auth
         ├── domain/        Dart puro: entidades, reglas y puertos

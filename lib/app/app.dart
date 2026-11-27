@@ -11,10 +11,10 @@ class AhorraApp extends ConsumerWidget {
     final router = ref.watch(goRouterProvider);
 
     return MaterialApp.router(
-      title: 'Ahorra',
+      title: 'Rinde',
       theme: AhorraTheme.light(),
       darkTheme: AhorraTheme.dark(),
-      themeMode: ThemeMode.dark,
+      themeMode: ThemeMode.light,
       routerConfig: router,
     );
   }

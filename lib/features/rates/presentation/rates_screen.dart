@@ -33,9 +33,9 @@ class _RatesScreenState extends ConsumerState<RatesScreen> {
     Future.microtask(() {
       if (!mounted) return;
       final selectedDays = ref.read(selectedRangeDaysProvider);
-      ref.read(ratesRefreshControllerProvider.notifier).refresh(
-            days: math.max(defaultHistoryDays, selectedDays),
-          );
+      ref
+          .read(ratesRefreshControllerProvider.notifier)
+          .refresh(days: math.max(defaultHistoryDays, selectedDays));
     });
   }
 
@@ -46,33 +46,47 @@ class _RatesScreenState extends ConsumerState<RatesScreen> {
     final refreshState = ref.watch(ratesRefreshControllerProvider);
     final selectedDays = ref.watch(selectedRangeDaysProvider);
 
-    final bcv30d = ref
-        .watch(
-          rateHistoryProvider((kind: RateKind.bcv, days: defaultHistoryDays)),
-        )
-        .value ??
+    final bcv30d =
+        ref
+            .watch(
+              rateHistoryProvider((
+                kind: RateKind.bcv,
+                days: defaultHistoryDays,
+              )),
+            )
+            .value ??
         const <ExchangeRate>[];
-    final usdt30d = ref
-        .watch(
-          rateHistoryProvider((kind: RateKind.usdt, days: defaultHistoryDays)),
-        )
-        .value ??
+    final usdt30d =
+        ref
+            .watch(
+              rateHistoryProvider((
+                kind: RateKind.usdt,
+                days: defaultHistoryDays,
+              )),
+            )
+            .value ??
         const <ExchangeRate>[];
 
-    final bcvSelected = ref
-        .watch(rateHistoryProvider((kind: RateKind.bcv, days: selectedDays)))
-        .value ??
+    final bcvSelected =
+        ref
+            .watch(
+              rateHistoryProvider((kind: RateKind.bcv, days: selectedDays)),
+            )
+            .value ??
         const <ExchangeRate>[];
-    final usdtSelected = ref
-        .watch(rateHistoryProvider((kind: RateKind.usdt, days: selectedDays)))
-        .value ??
+    final usdtSelected =
+        ref
+            .watch(
+              rateHistoryProvider((kind: RateKind.usdt, days: selectedDays)),
+            )
+            .value ??
         const <ExchangeRate>[];
 
     final recentUpdates =
         ref.watch(recentRateUpdatesProvider).value ?? const <ExchangeRate>[];
 
-    final current = currentAsync.value ??
-        const CurrentRatesSnapshot(bcv: null, usdt: null);
+    final current =
+        currentAsync.value ?? const CurrentRatesSnapshot(bcv: null, usdt: null);
     final hasAnyRate =
         current.bcv != null || current.usdt != null || recentUpdates.isNotEmpty;
 
@@ -149,9 +163,7 @@ class _RatesScreenState extends ConsumerState<RatesScreen> {
           const StaleRateBanner.offline(),
           const SizedBox(height: 16),
         ] else if (isStale && oldestFetched != null) ...[
-          StaleRateBanner.outdated(
-            ageText: formatRateAge(oldestFetched, now),
-          ),
+          StaleRateBanner.outdated(ageText: formatRateAge(oldestFetched, now)),
           const SizedBox(height: 16),
         ],
         Row(
@@ -197,15 +209,9 @@ class _RatesScreenState extends ConsumerState<RatesScreen> {
           },
         ),
         const SizedBox(height: 12),
-        RateHistoryChart(
-          bcvRates: bcvSelected,
-          usdtRates: usdtSelected,
-        ),
+        RateHistoryChart(bcvRates: bcvSelected, usdtRates: usdtSelected),
         const SizedBox(height: 24),
-        Text(
-          'Latest updates',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        Text('Latest updates', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         _LatestUpdatesCard(updates: recentUpdates),
       ],
@@ -250,11 +256,16 @@ class _CurrentRateCard extends StatelessWidget {
         children: [
           tag,
           const SizedBox(height: 12),
-          Text(
-            rate == null ? '—' : formatVeDecimal(rate!.value),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontFamily: 'Inter',
-              fontFeatures: const [FontFeature.tabularFigures()],
+          // Scale the value down instead of wrapping it: a number is never split.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              rate == null ? '—' : formatVeDecimal(rate!.value),
+              maxLines: 1,
+              style: AhorraTheme.money(
+                theme.textTheme.headlineMedium,
+              )?.copyWith(fontWeight: FontWeight.w500),
             ),
           ),
           const SizedBox(height: 2),
@@ -329,10 +340,9 @@ class _GapCard extends StatelessWidget {
           const SizedBox(width: 12),
           Text(
             formatVePercent(gapPercent),
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontFamily: 'Inter',
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: AhorraTheme.money(
+              theme.textTheme.titleLarge,
+            )?.copyWith(fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -341,10 +351,7 @@ class _GapCard extends StatelessWidget {
 }
 
 class _RangeSelector extends StatelessWidget {
-  const _RangeSelector({
-    required this.selectedDays,
-    required this.onSelect,
-  });
+  const _RangeSelector({required this.selectedDays, required this.onSelect});
 
   final int selectedDays;
   final ValueChanged<int> onSelect;
@@ -447,17 +454,16 @@ class _LatestUpdatesCard extends StatelessWidget {
 }
 
 class _UpdateRow extends StatelessWidget {
-  const _UpdateRow({
-    required this.rate,
-    required this.textTheme,
-  });
+  const _UpdateRow({required this.rate, required this.textTheme});
 
   final ExchangeRate rate;
   final TextTheme textTheme;
 
   @override
   Widget build(BuildContext context) {
-    final caracasTime = rate.fetchedAt.toUtc().subtract(const Duration(hours: 4));
+    final caracasTime = rate.fetchedAt.toUtc().subtract(
+      const Duration(hours: 4),
+    );
     final dateLabel = DateFormat('d MMM, HH:mm', 'en_US').format(caracasTime);
 
     return ConstrainedBox(
@@ -480,10 +486,9 @@ class _UpdateRow extends StatelessWidget {
             ),
             Text(
               'Bs ${formatVeDecimal(rate.value)}',
-              style: textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: AhorraTheme.money(
+                textTheme.bodyMedium,
+              )?.copyWith(fontWeight: FontWeight.w500),
             ),
           ],
         ),
