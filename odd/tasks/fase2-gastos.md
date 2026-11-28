@@ -1,6 +1,6 @@
 # Fase 2: cola de sincronización y Gastos
 
-Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorra-api`) con el módulo Gastos. Rama: `feat/expenses` (desde `fix/text-scale-200`). Estrategia de entrega: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`.
+Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorra-api`) con el módulo Gastos. Rama: `feat/expenses` (desde `fix/text-scale-200`). Estrategia de entrega: `ask-on-risk`, cadena `stacked-to-main` (elegida por el usuario el 2026-11-28). Tests: `flutter test`, `flutter analyze`.
 
 ## Specs
 
@@ -21,10 +21,10 @@ Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorr
 
 | ID | Specs | Ruta | Estado | Commit |
 |---|---|---|---|---|
-| T1 | S1, S5, S6 | inline | pendiente | — |
-| T2 | S1, S4, S5 | inline | pendiente | — |
-| T3 | S1, S5 | inline | pendiente | — |
-| T4 | S2, S5, S6, S7 | inline | pendiente | — |
+| T1 | S1, S5, S6 | inline | hecha, verificada (PASS, sin bloqueos) | `b36056b` |
+| T2 | S1, S4, S5 | inline | hecha, commiteada; verificador pendiente | ver log |
+| T3 | S1, S5 | inline | hecha junto con T2 (`SyncEngine`) | — |
+| T4 | S2, S5, S6, S7 | Antigravity | prompt entregado | — |
 | T5 | S2, S3 | inline | pendiente | — |
 | T6 | S2, S3 | inline | pendiente | — |
 | T7 | S1, S4 | inline | pendiente | — |
@@ -45,4 +45,8 @@ Ruta: todo inline (no hay unidades paralelas independientes; T2–T6 dependen de
 - **L2** (2026-11-28) Mapa de la API hecho por un explorador de solo lectura (S5). Huecos: no hay categorías sembradas ni color; DELETE previo al primer envío da `404`; no se puede "desborrar"; sin control de versión (gana la última escritura).
 - **L3** (2026-11-28) Pronóstico: unas 2.500 líneas, por encima de las 400. Antes del commit que las supere hay que elegir la estrategia de cadena (`stacked-to-main` o `feature-branch-chain`).
 - **L4** (2026-11-28) Usuario: "Seed the 4 defaults" (S7).
-- **L5** Próximo paso: T1.
+- **L5** (2026-11-28) T1 commiteada (`b36056b`). Verificador independiente: PASS en upgrade real v2→v3, igualdad con instalación nueva, sin `double`, 58 tests. Advertencias: aplicar categorías antes que gastos al bajar (cubierto por el orden de handlers); futuras migraciones que reconstruyan `expense_categories` deben apagar foreign keys.
+- **L6** (2026-11-28) T2/T3: la API devuelve errores como `{"detail": texto}` sin código, así que la cola no distingue tipos de `409`: todo `4xx` bloquea la fila 1 h (salvo DELETE `404`, que cuenta como hecho); sin red o `5xx` corta la corrida sin marcar filas. Un borrado del servidor gana y descarta los envíos pendientes de ese id. Tests de `DioSyncApi` escritos después del código (no se observó RED).
+- **L8** (2026-11-28) Usuario: "sera stacked to master". También señaló que la ejecución de código debía hacerse con Antigravity en lugar de hacerla Claude; pendiente de confirmar cómo seguir.
+- **L9** (2026-11-28) Usuario: "hace el commit y luego dame el prompt de la siguiente tarea". T2/T3 se commitean tal como están; desde T4 la implementa Antigravity con prompts preparados por Claude, y Claude revisa lo entregado.
+- **L7** Línea acumulada: unas 750 líneas con T2/T3, por encima de 400. Pendiente: elegir estrategia de cadena antes de ese commit.
