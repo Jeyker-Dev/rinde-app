@@ -24,10 +24,10 @@ Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorr
 | T1 | S1, S5, S6 | inline | hecha, verificada (PASS, sin bloqueos) | `b36056b` |
 | T2 | S1, S4, S5 | inline | hecha, commiteada; verificador pendiente | ver log |
 | T3 | S1, S5 | inline | hecha junto con T2 (`SyncEngine`) | — |
-| T4 | S2, S5, S6, S7 | Antigravity | prompt entregado | — |
-| T5 | S2, S3 | inline | pendiente | — |
-| T6 | S2, S3 | inline | pendiente | — |
-| T7 | S1, S4 | inline | pendiente | — |
+| T4 | S2, S5, S6, S7 | Antigravity | hecha, revisada por Claude (aprobada con observaciones) | `54dfeca` |
+| T5 | S2, S3 | Antigravity | prompt entregado (`odd/prompts/T5-expenses-screen.md`) | — |
+| T6 | S2, S3 | Antigravity | pendiente | — |
+| T7 | S1, S4 | Antigravity | pendiente | — |
 
 - **T1** Drift `schemaVersion` 3: tablas `expense_categories`, `expenses`, `sync_outbox` y `sync_state` (cursor), con migración desde la versión 2 y su test. Riesgo: ítem 1 (migración).
 - **T2** Envío (`core/sync`): procesa la cola en orden con categorías antes que gastos; reintenta con espera creciente si falla la red; `404` en DELETE de un id nunca enviado cuenta como hecho; `409 ExpenseDeleted` es final; `409 RateNotAvailableForDate` queda bloqueado y se reintenta más tarde. Riesgo: ítem 4 (concurrencia: un solo procesador en vuelo).
@@ -50,3 +50,4 @@ Ruta: todo inline (no hay unidades paralelas independientes; T2–T6 dependen de
 - **L8** (2026-11-28) Usuario: "sera stacked to master". También señaló que la ejecución de código debía hacerse con Antigravity en lugar de hacerla Claude; pendiente de confirmar cómo seguir.
 - **L9** (2026-11-28) Usuario: "hace el commit y luego dame el prompt de la siguiente tarea". T2/T3 se commitean tal como están; desde T4 la implementa Antigravity con prompts preparados por Claude, y Claude revisa lo entregado.
 - **L7** Línea acumulada: unas 750 líneas con T2/T3, por encima de 400. Pendiente: elegir estrategia de cadena antes de ese commit.
+- **L10** (2026-11-28) Revisión de T4 (`54dfeca`, Antigravity): `flutter analyze` limpio y 87 tests en verde, corridos por Claude; cada escritura y su envío a la cola van en una transacción; payload según S5; los handlers parsean decimales como texto; las categorías por defecto tienen id fijo. Observaciones, sin bloqueo: (1) `updateExpense` con otra fecha deja la vista previa de tasa del día anterior hasta que sincroniza; (2) `updateExpense` sobre un gasto borrado o inexistente no hace nada en silencio. Pendiente: el verificador independiente de la cola (T2).
