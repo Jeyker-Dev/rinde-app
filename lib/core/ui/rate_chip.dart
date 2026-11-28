@@ -1,4 +1,5 @@
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
+import 'package:ahorra_app/core/ui/keep_together.dart';
 import 'package:flutter/material.dart';
 
 /// Compact pill chip displaying BCV and USDT/Bs values plus age, tapping to `/rates`.
@@ -22,11 +23,17 @@ class RateChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.ahorraColors;
-    final accentColor = isStale ? colors.warning : theme.colorScheme.onSurfaceVariant;
+    final accentColor = isStale
+        ? colors.warning
+        : theme.colorScheme.onSurfaceVariant;
 
+    // The label already says everything; exclude the child text so screen
+    // readers do not read the rates twice.
     return Semantics(
       button: true,
-      label: 'Exchange rates: BCV $bcvText, USDT/Bs $usdtText, $ageText. Open rate history.',
+      excludeSemantics: true,
+      label:
+          'Exchange rates: BCV $bcvText, USDT/Bs $usdtText, $ageText. Open rate history.',
       child: Material(
         color: colors.surfaceCard,
         borderRadius: BorderRadius.circular(AhorraTheme.pillRadius),
@@ -48,7 +55,9 @@ class RateChip extends StatelessWidget {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'BCV $bcvText · USDT/Bs $usdtText · $ageText',
+                      '${keepTogether('BCV $bcvText')} · '
+                      '${keepTogether('USDT/Bs $usdtText')} · '
+                      '${keepTogether(ageText)}',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: isStale
                             ? colors.warning
@@ -58,11 +67,7 @@ class RateChip extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: accentColor,
-                  ),
+                  Icon(Icons.chevron_right, size: 18, color: accentColor),
                 ],
               ),
             ),

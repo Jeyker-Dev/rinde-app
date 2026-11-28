@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/core/ui/currency_tag.dart';
+import 'package:ahorra_app/core/ui/keep_together.dart';
 import 'package:ahorra_app/core/ui/skeleton_box.dart';
 import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
@@ -166,29 +167,21 @@ class _RatesScreenState extends ConsumerState<RatesScreen> {
           StaleRateBanner.outdated(ageText: formatRateAge(oldestFetched, now)),
           const SizedBox(height: 16),
         ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _CurrentRateCard(
-                tag: const CurrencyTag.bcv(),
-                unitLabel: 'Bs per USD',
-                rate: current.bcv,
-                variation30d: calculateVariationPercent(bcv30d),
-                now: now,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _CurrentRateCard(
-                tag: const CurrencyTag.usdt(),
-                unitLabel: 'Bs per USDT',
-                rate: current.usdt,
-                variation30d: calculateVariationPercent(usdt30d),
-                now: now,
-              ),
-            ),
-          ],
+        _RateCardPair(
+          bcv: _CurrentRateCard(
+            tag: const CurrencyTag.bcv(),
+            unitLabel: 'Bs per USD',
+            rate: current.bcv,
+            variation30d: calculateVariationPercent(bcv30d),
+            now: now,
+          ),
+          usdt: _CurrentRateCard(
+            tag: const CurrencyTag.usdt(),
+            unitLabel: 'Bs per USDT',
+            rate: current.usdt,
+            variation30d: calculateVariationPercent(usdt30d),
+            now: now,
+          ),
         ),
         if (gapPercent != null) ...[
           const SizedBox(height: 12),
@@ -276,7 +269,8 @@ class _CurrentRateCard extends StatelessWidget {
           if (rate != null) ...[
             const SizedBox(height: 8),
             Text(
-              '${formatIsoDate(rate!.valueDate)} · ${formatRateAge(rate!.fetchedAt, now)}',
+              '${formatIsoDate(rate!.valueDate)} · '
+              '${keepTogether(formatRateAge(rate!.fetchedAt, now))}',
               style: theme.textTheme.labelMedium,
             ),
           ],
@@ -292,6 +286,50 @@ class _CurrentRateCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Shows the BCV and USDT cards side by side, or stacked when the text size
+/// leaves each card too narrow for its date line.
+class _RateCardPair extends StatelessWidget {
+  const _RateCardPair({required this.bcv, required this.usdt});
+
+  final Widget bcv;
+  final Widget usdt;
+
+  static const double _gap = 12;
+
+  /// Width a card needs at 100 % text size to keep "yyyy-mm-dd · 2 h ago" on
+  /// one line.
+  static const double _minCardWidth = 150;
+
+  @override
+  Widget build(BuildContext context) {
+    final minWidth = MediaQuery.textScalerOf(context).scale(_minCardWidth);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sideBySide = (constraints.maxWidth - _gap) / 2 >= minWidth;
+        if (!sideBySide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              bcv,
+              const SizedBox(height: _gap),
+              usdt,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: bcv),
+            const SizedBox(width: _gap),
+            Expanded(child: usdt),
+          ],
+        );
+      },
     );
   }
 }
@@ -416,9 +454,15 @@ class _RangeChipButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
             border: selected ? Border.all(color: primary) : null,
           ),
-          child: Text(
-            label,
-            style: textStyle?.copyWith(color: selected ? primary : muted),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          // Large text scales the label down slightly rather than wrapping it.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: textStyle?.copyWith(color: selected ? primary : muted),
+            ),
           ),
         ),
       ),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-28
+
+- **Texto grande (200 %)**: en Tasas, las tarjetas BCV y USDT se apilan cuando no entran lado a lado, la fecha ya no se parte y las opciones del selector de rango quedan en una línea. El `RateChip` de Inicio y la antigüedad de cada tasa solo cortan entre grupos (`BCV …` · `USDT/Bs …` · `14 h ago`), y el lector de pantalla lee el chip una sola vez.
+
 ## 2026-11-27
 
 - **Tema Mercado en Flutter**: la app pasa al design system Mercado de `stitch-design.md`: modo claro por defecto (papel crema, verde billete) y paleta oscura de referencia, montos y tasas en DM Mono (fuente empaquetada en `assets/fonts/`, licencia OFL), nuevos componentes `PriceTag` y `TicketCard`, y nombre visible **Rinde** en el login, el título de la app y la etiqueta de Android.

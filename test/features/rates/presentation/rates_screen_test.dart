@@ -8,6 +8,7 @@ import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_screen.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -384,5 +385,75 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+
+    // The two rate cards stack instead of squeezing the date into a narrow column.
+    final bcvTag = tester.getTopLeft(find.text('BCV').first);
+    final usdtTag = tester.getTopLeft(find.text('USDT').first);
+    expect(usdtTag.dx, bcvTag.dx);
+    expect(usdtTag.dy, greaterThan(bcvTag.dy));
+
+    // The date is never split across lines (the age may wrap after " · ").
+    final dateLine = tester.renderObject<RenderParagraph>(
+      find.textContaining('2026-11-25 ·').first,
+    );
+    final dateBoxes = dateLine.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: '2026-11-25'.length),
+    );
+    expect(dateBoxes.map((box) => box.top).toSet(), hasLength(1));
+
+    // Range options keep to one line.
+    await tester.scrollUntilVisible(find.text('30 days'), 200);
+    for (final label in ['7 days', '30 days', '90 days']) {
+      expect(_lineCount(tester, find.text(label)), 1, reason: label);
+    }
   });
+
+  testWidgets('keeps rate cards side by side at 360 dp and normal text size', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final now = DateTime.utc(2026, 11, 25, 18, 0);
+    final recent = now.subtract(const Duration(hours: 2));
+    final bcv = _rate(
+      id: 'bcv-1',
+      kind: RateKind.bcv,
+      value: '220.00',
+      valueDate: DateTime.utc(2026, 11, 25),
+      fetchedAt: recent,
+    );
+    final usdt = _rate(
+      id: 'usdt-1',
+      kind: RateKind.usdt,
+      value: '300.00',
+      valueDate: DateTime.utc(2026, 11, 25),
+      fetchedAt: recent,
+    );
+    final repo = FakeRatesRepository(
+      initialCurrent: CurrentRatesSnapshot(bcv: bcv, usdt: usdt),
+      initialBcvHistory: [bcv],
+      initialUsdtHistory: [usdt],
+      initialRecent: [usdt, bcv],
+    );
+    addTearDown(repo.dispose);
+
+    await tester.pumpWidget(_buildTestApp(repo: repo, now: now));
+    await tester.pumpAndSettle();
+
+    final bcvTag = tester.getTopLeft(find.text('BCV').first);
+    final usdtTag = tester.getTopLeft(find.text('USDT').first);
+    expect(usdtTag.dy, bcvTag.dy);
+    expect(usdtTag.dx, greaterThan(bcvTag.dx));
+
+    // The age ("2 h ago") is one unbreakable group, so "ago" never wraps alone.
+    final dateLine = tester.widget<Text>(find.textContaining('2026-11-25 ·').first);
+    expect(dateLine.data, '2026-11-25 · 2\u00A0h\u00A0ago');
+  });
+}
+
+/// Number of rendered lines of a single [Text], from its height and line height.
+int _lineCount(WidgetTester tester, Finder finder) {
+  final paragraph = tester.renderObject<RenderParagraph>(finder);
+  final lineHeight = paragraph.getFullHeightForCaret(const TextPosition(offset: 0));
+  return (paragraph.size.height / lineHeight).round();
 }

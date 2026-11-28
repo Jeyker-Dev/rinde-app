@@ -130,7 +130,7 @@ void main() {
       expect(find.text(label), findsWidgets);
     }
 
-    await tester.tap(find.textContaining('BCV 220,00'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Exchange rates: BCV 220,00')));
     await tester.pumpAndSettle();
 
     expect(find.text('Rates'), findsOneWidget);

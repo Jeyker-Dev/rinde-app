@@ -27,10 +27,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('BCV 220,00 · USDT/Bs 300,00 · 14 h ago'), findsOneWidget);
+    expect(find.bySemanticsLabel('Exchange rates: BCV 220,00, USDT/Bs 300,00, 14 h ago. Open rate history.'), findsOneWidget);
     expect(find.text('Outdated rate · last: 14 h ago'), findsOneWidget);
 
-    await tester.tap(find.text('BCV 220,00 · USDT/Bs 300,00 · 14 h ago'));
+    await tester.tap(find.bySemanticsLabel('Exchange rates: BCV 220,00, USDT/Bs 300,00, 14 h ago. Open rate history.'));
     expect(openRatesCalled, isTrue);
 
     await tester.tap(find.byTooltip('Account menu'));
