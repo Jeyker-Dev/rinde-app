@@ -1,7 +1,11 @@
 import 'package:ahorra_app/app/app.dart';
+import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
+import 'package:ahorra_app/features/expenses/domain/expense.dart';
+import 'package:ahorra_app/features/expenses/domain/expense_category.dart';
+import 'package:ahorra_app/features/expenses/domain/expenses_repository.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rates_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -74,8 +78,7 @@ class _RouterFakeRatesRepository implements RatesRepository {
     required RateKind kind,
     required DateTime fromDate,
     required DateTime toDate,
-  }) =>
-      Stream.value(const []);
+  }) => Stream.value(const []);
 
   @override
   Stream<List<ExchangeRate>> watchRecentUpdates({int limit = 20}) =>
@@ -85,18 +88,57 @@ class _RouterFakeRatesRepository implements RatesRepository {
   Future<void> refresh({int days = 30}) async {}
 }
 
+class _RouterFakeExpensesRepository implements ExpensesRepository {
+  int ensureDefaultCategoriesCalls = 0;
+
+  @override
+  Stream<List<ExpenseCategory>> watchCategories() => Stream.value(const []);
+
+  @override
+  Stream<List<Expense>> watchMonth(int year, int month, {String? categoryId}) =>
+      Stream.value(const []);
+
+  @override
+  Future<Expense> addExpense({
+    required String categoryId,
+    required Decimal amount,
+    required ExpenseCurrency currency,
+    required DateTime spentOn,
+    String? note,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> updateExpense(Expense expense) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteExpense(String id) => throw UnimplementedError();
+
+  @override
+  Future<void> ensureDefaultCategories() async {
+    ensureDefaultCategoriesCalls++;
+  }
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('es_VE');
   });
 
   testWidgets('redirects to login when no tokens are stored', (tester) async {
+    final expensesRepository = _RouterFakeExpensesRepository();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          authRepositoryProvider.overrideWithValue(_RouterFakeAuthRepository(false)),
-          ratesRepositoryProvider.overrideWithValue(_RouterFakeRatesRepository()),
-          clockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 25, 17, 0)),
+          authRepositoryProvider.overrideWithValue(
+            _RouterFakeAuthRepository(false),
+          ),
+          ratesRepositoryProvider.overrideWithValue(
+            _RouterFakeRatesRepository(),
+          ),
+          expensesRepositoryProvider.overrideWithValue(expensesRepository),
+          clockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 11, 25, 17, 0),
+          ),
         ],
         child: const AhorraApp(),
       ),
@@ -106,34 +148,50 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Rinde'), findsOneWidget);
+    expect(expensesRepository.ensureDefaultCategoriesCalls, 0);
 
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.title, 'Rinde');
     expect(app.themeMode, ThemeMode.light);
   });
 
-  testWidgets('authenticated startup opens Home shell with 5 tabs and navigates to /rates full-screen', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(_RouterFakeAuthRepository(true)),
-          ratesRepositoryProvider.overrideWithValue(_RouterFakeRatesRepository()),
-          clockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 25, 17, 0)),
-        ],
-        child: const AhorraApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'authenticated startup opens Home shell with 5 tabs and navigates to /rates full-screen',
+    (tester) async {
+      final expensesRepository = _RouterFakeExpensesRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(expensesRepository),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byType(NavigationBar), findsOneWidget);
-    for (final label in ['Home', 'Income', 'Shopping', 'Expenses', 'Goals']) {
-      expect(find.text(label), findsWidgets);
-    }
+      expect(expensesRepository.ensureDefaultCategoriesCalls, 1);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      for (final label in ['Home', 'Income', 'Shopping', 'Expenses', 'Goals']) {
+        expect(find.text(label), findsWidgets);
+      }
 
-    await tester.tap(find.bySemanticsLabel(RegExp('^Exchange rates: BCV 220,00')));
-    await tester.pumpAndSettle();
+      await tester.tap(
+        find.bySemanticsLabel(RegExp('^Exchange rates: BCV 220,00')),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Rates'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-  });
+      expect(find.text('Rates'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(expensesRepository.ensureDefaultCategoriesCalls, 1);
+    },
+  );
 }

@@ -1,0 +1,104 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ahorra_app/app/app_providers.dart';
+import 'package:ahorra_app/core/db/app_database.dart';
+import 'package:ahorra_app/core/db/database_provider.dart';
+import 'package:ahorra_app/core/network/api_dio_provider.dart';
+import 'package:decimal/decimal.dart';
+import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FakeAdapter implements HttpClientAdapter {
+  _FakeAdapter(this.onFetch);
+
+  final Future<ResponseBody> Function(RequestOptions) onFetch;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? _,
+    Future<void>? _,
+  ) => onFetch(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _jsonResponse(int status, Object body) => ResponseBody.fromString(
+  jsonEncode(body),
+  status,
+  headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  },
+);
+
+void main() {
+  test(
+    'syncEngineProvider applies categories before expenses and wires expensesRepositoryProvider',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = _FakeAdapter((options) async {
+          if (options.method == 'GET' && options.path == '/sync/changes') {
+            return _jsonResponse(200, {
+              'next_cursor': '2026-11-28T13:00:00Z',
+              'expense_categories': [
+                {
+                  'id': 'cat-1',
+                  'name': 'Dining',
+                  'archived_at': null,
+                  'created_at': '2026-11-28T10:00:00Z',
+                  'updated_at': '2026-11-28T10:00:00Z',
+                },
+              ],
+              'expenses': [
+                {
+                  'id': 'exp-1',
+                  'category_id': 'cat-1',
+                  'category_name': 'Dining',
+                  'amount': '18.50',
+                  'currency': 'usd',
+                  'spent_on': '2026-11-28',
+                  'note': 'Dinner',
+                  'bcv_rate_value': '220.12345678',
+                  'bcv_rate_date': '2026-11-28',
+                  'usdt_rate_value': '300.50000000',
+                  'usdt_rate_date': '2026-11-28',
+                  'deleted_at': null,
+                  'created_at': '2026-11-28T11:00:00Z',
+                  'updated_at': '2026-11-28T11:00:00Z',
+                },
+              ],
+              'tombstones': <dynamic>[],
+            });
+          }
+          return _jsonResponse(200, options.data ?? const <String, dynamic>{});
+        });
+
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiDioProvider.overrideWithValue(dio),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await db.close();
+      });
+
+      final result = await container.read(syncEngineProvider).sync();
+      expect(result.offline, isFalse);
+
+      final repo = container.read(expensesRepositoryProvider);
+      final categories = await repo.watchCategories().first;
+      final expenses = await repo.watchMonth(2026, 11).first;
+
+      expect(categories.single.id, 'cat-1');
+      expect(expenses.single.id, 'exp-1');
+      expect(expenses.single.bcvRateValue, Decimal.parse('220.12345678'));
+    },
+  );
+}
