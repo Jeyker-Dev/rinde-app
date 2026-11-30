@@ -27,7 +27,7 @@ Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorr
 | T4 | S2, S5, S6, S7 | Antigravity | hecha, revisada por Claude (aprobada con observaciones) | `54dfeca` |
 | T5 | S2, S3 | Antigravity | hecha, revisada por Claude (aprobada: analyze y tests en verde) | `3c89357` |
 | T6 | S2, S3 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `51f3c07` |
-| T7 | S1, S4 | Antigravity | prompt entregado (`odd/prompts/T7-sync-triggers-docs.md`) | — |
+| T7 | S1, S4 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `eca1f70`, `c00f433` |
 
 - **T1** Drift `schemaVersion` 3: tablas `expense_categories`, `expenses`, `sync_outbox` y `sync_state` (cursor), con migración desde la versión 2 y su test. Riesgo: ítem 1 (migración).
 - **T2** Envío (`core/sync`): procesa la cola en orden con categorías antes que gastos; reintenta con espera creciente si falla la red; `404` en DELETE de un id nunca enviado cuenta como hecho; `409 ExpenseDeleted` es final; `409 RateNotAvailableForDate` queda bloqueado y se reintenta más tarde. Riesgo: ítem 4 (concurrencia: un solo procesador en vuelo).
