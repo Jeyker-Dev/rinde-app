@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30
+
+- **Gastos y sincronización offline (Fase 2)**: se agregó el módulo de Gastos (`/expenses` con resumen mensual USD/Bs, desglose por categoría, filtros y lista por día, y `/expenses/add` con conversión en vivo), la siembra de las 4 categorías por defecto y la cola `core/sync` con envío/recepción incremental disparada al iniciar, tras cada escritura y con pull-to-refresh.
+
 ## 2026-11-28
 
 - **Texto grande (200 %)**: en Tasas, las tarjetas BCV y USDT se apilan cuando no entran lado a lado, la fecha ya no se parte y las opciones del selector de rango quedan en una línea. El `RateChip` de Inicio y la antigüedad de cada tasa solo cortan entre grupos (`BCV …` · `USDT/Bs …` · `14 h ago`), y el lector de pantalla lee el chip una sola vez.
