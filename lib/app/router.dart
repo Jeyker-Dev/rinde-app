@@ -3,6 +3,8 @@ import 'package:ahorra_app/app/app_shell.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/login_screen.dart';
+import 'package:ahorra_app/features/expenses/domain/expense_rules.dart';
+import 'package:ahorra_app/features/expenses/presentation/add_expense_screen.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_screen.dart';
 import 'package:ahorra_app/features/goals/presentation/goals_screen.dart';
@@ -24,6 +26,7 @@ abstract final class AppRoutes {
   static const income = '/income';
   static const shopping = '/shopping';
   static const expenses = '/expenses';
+  static const addExpense = '/expenses/add';
   static const goals = '/goals';
   static const rates = '/rates';
 }
@@ -117,6 +120,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: AppRoutes.addExpense,
+        builder: (context, state) => const _AddExpenseContainer(),
+      ),
+      GoRoute(
         path: AppRoutes.rates,
         builder: (context, state) => const RatesScreen(),
       ),
@@ -186,7 +193,26 @@ class _ExpensesContainer extends ConsumerWidget {
         isStale: isStale,
       ),
       onOpenRates: () => context.push(AppRoutes.rates),
-      onAddExpense: () {},
+      onAddExpense: () => context.push(AppRoutes.addExpense),
+    );
+  }
+}
+
+class _AddExpenseContainer extends ConsumerWidget {
+  const _AddExpenseContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(currentTimeProvider);
+    final current =
+        ref.watch(currentRatesProvider).value ??
+        const CurrentRatesSnapshot(bcv: null, usdt: null);
+
+    return AddExpenseScreen(
+      repository: ref.watch(expensesRepositoryProvider),
+      bcvRate: current.bcv?.value,
+      todayCaracas: caracasToday(now),
+      onSaved: () => context.pop(),
     );
   }
 }

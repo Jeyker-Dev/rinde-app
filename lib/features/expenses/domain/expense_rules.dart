@@ -6,6 +6,91 @@ const expenseNoteMaxLength = 500;
 const _caracasOffset = Duration(hours: 4);
 const _divisionScale = 20;
 final Decimal _half = Decimal.parse('0.5');
+final RegExp _veGroupedInteger = RegExp(r'^\d{1,3}(\.\d{3})*$');
+final RegExp _plainDigits = RegExp(r'^\d+$');
+
+/// Parses user-entered `es-VE` (or dot-decimal) amount text into a positive
+/// 2-decimal [Decimal]. Returns `null` when [raw] is blank.
+Decimal? parseVeAmount(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+
+  if (trimmed.startsWith('-')) {
+    throw const InvalidExpenseAmountException();
+  }
+
+  final normalized = _normalizeVeNumberString(trimmed);
+  final parsed = Decimal.tryParse(normalized);
+  if (parsed == null) {
+    throw const InvalidExpenseAmountFormatException();
+  }
+  return normalizeExpenseAmount(parsed);
+}
+
+String _normalizeVeNumberString(String input) {
+  final unsigned = input.startsWith('+') ? input.substring(1) : input;
+  if (unsigned.isEmpty) {
+    throw const InvalidExpenseAmountFormatException();
+  }
+
+  final commaCount = ','.allMatches(unsigned).length;
+  if (commaCount > 1) {
+    throw const InvalidExpenseAmountFormatException();
+  }
+
+  if (commaCount == 1) {
+    final parts = unsigned.split(',');
+    final integerPart = parts[0];
+    final fractionPart = parts[1];
+    if (fractionPart.isEmpty || !_plainDigits.hasMatch(fractionPart)) {
+      throw const InvalidExpenseAmountFormatException();
+    }
+    if (fractionPart.length > expenseAmountScale) {
+      throw const TooManyExpenseDecimalsException();
+    }
+    final cleanInt = _stripThousandsDots(integerPart);
+    return '$cleanInt.$fractionPart';
+  }
+
+  final dotCount = '.'.allMatches(unsigned).length;
+  if (dotCount == 0) {
+    if (!_plainDigits.hasMatch(unsigned)) {
+      throw const InvalidExpenseAmountFormatException();
+    }
+    return unsigned;
+  }
+
+  if (dotCount > 1) {
+    if (!_veGroupedInteger.hasMatch(unsigned)) {
+      throw const InvalidExpenseAmountFormatException();
+    }
+    return unsigned.replaceAll('.', '');
+  }
+
+  // Single dot without comma: accept as decimal input from numeric keyboards.
+  final parts = unsigned.split('.');
+  final integerPart = parts[0];
+  final fractionPart = parts[1];
+  if (!_plainDigits.hasMatch(integerPart) ||
+      fractionPart.isEmpty ||
+      !_plainDigits.hasMatch(fractionPart)) {
+    throw const InvalidExpenseAmountFormatException();
+  }
+  if (fractionPart.length > expenseAmountScale) {
+    throw const TooManyExpenseDecimalsException();
+  }
+  return '$integerPart.$fractionPart';
+}
+
+String _stripThousandsDots(String integerPart) {
+  if (_plainDigits.hasMatch(integerPart)) {
+    return integerPart;
+  }
+  if (_veGroupedInteger.hasMatch(integerPart)) {
+    return integerPart.replaceAll('.', '');
+  }
+  throw const InvalidExpenseAmountFormatException();
+}
 
 /// Validates that [amount] is strictly positive and rounds it to 2 decimals
 /// using round-half-even (matching `ahorra-api`).
@@ -35,10 +120,16 @@ String? normalizeExpenseNote(String? note) {
 DateTime normalizeCalendarDate(DateTime date) =>
     DateTime.utc(date.year, date.month, date.day);
 
+/// Returns today's calendar date in `America/Caracas` (`UTC-4`) as UTC midnight.
+DateTime caracasToday(DateTime utcNow) {
+  final shifted = utcNow.toUtc().subtract(_caracasOffset);
+  return DateTime.utc(shifted.year, shifted.month, shifted.day);
+}
+
 /// Returns the first day of the current month in `America/Caracas` (`UTC-4`).
 DateTime caracasMonthStart(DateTime utcNow) {
-  final shifted = utcNow.toUtc().subtract(_caracasOffset);
-  return DateTime.utc(shifted.year, shifted.month);
+  final today = caracasToday(utcNow);
+  return DateTime.utc(today.year, today.month);
 }
 
 /// Divides [numerator] by [denominator] using exact decimal/rational division

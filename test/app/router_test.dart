@@ -89,14 +89,23 @@ class _RouterFakeRatesRepository implements RatesRepository {
 }
 
 class _RouterFakeExpensesRepository implements ExpensesRepository {
+  _RouterFakeExpensesRepository([this._expenses = const []]);
+
+  final List<Expense> _expenses;
   int ensureDefaultCategoriesCalls = 0;
 
   @override
-  Stream<List<ExpenseCategory>> watchCategories() => Stream.value(const []);
+  Stream<List<ExpenseCategory>> watchCategories() => Stream.value(const [
+    ExpenseCategory(
+      id: '519e1893-5cfc-52e3-b317-e34c63a22523',
+      name: 'Groceries',
+      isArchived: false,
+    ),
+  ]);
 
   @override
   Stream<List<Expense>> watchMonth(int year, int month, {String? categoryId}) =>
-      Stream.value(const []);
+      Stream.value(_expenses);
 
   @override
   Future<Expense> addExpense({
@@ -204,4 +213,49 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Add expense'), findsOneWidget);
     },
   );
+
+  testWidgets('FAB on /expenses navigates to Add expense route', (
+    tester,
+  ) async {
+    final expensesRepository = _RouterFakeExpensesRepository([
+      Expense(
+        id: 'exp-1',
+        categoryId: '519e1893-5cfc-52e3-b317-e34c63a22523',
+        amount: Decimal.parse('10.00'),
+        currency: ExpenseCurrency.usd,
+        spentOn: DateTime.utc(2026, 11, 25),
+        note: 'Coffee',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(
+            _RouterFakeAuthRepository(true),
+          ),
+          ratesRepositoryProvider.overrideWithValue(
+            _RouterFakeRatesRepository(),
+          ),
+          expensesRepositoryProvider.overrideWithValue(expensesRepository),
+          clockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 11, 25, 17, 0),
+          ),
+        ],
+        child: const AhorraApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Expenses'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add expense'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Save expense'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
 }
