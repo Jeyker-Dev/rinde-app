@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ahorra_app/core/db/database_provider.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
 import 'package:ahorra_app/core/sync/sync_api.dart';
@@ -7,9 +9,13 @@ import 'package:ahorra_app/features/auth/data/auth_session_delegate.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/expenses/data/drift_expenses_repository.dart';
 import 'package:ahorra_app/features/expenses/data/expense_sync_handlers.dart';
+import 'package:ahorra_app/features/expenses/domain/expense.dart';
+import 'package:ahorra_app/features/expenses/domain/expense_category.dart';
 import 'package:ahorra_app/features/expenses/domain/expenses_repository.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
+import 'package:decimal/decimal.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
@@ -46,10 +52,91 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
   );
 });
 
+/// Triggers [syncEngineProvider] without showing or logging network failures,
+/// while reporting unexpected errors to Flutter's global error handler.
+final syncTriggerProvider = Provider<Future<void> Function()>((ref) {
+  final engine = ref.watch(syncEngineProvider);
+  return () async {
+    try {
+      await engine.sync();
+    } on SyncNetworkException {
+      // Expected offline/5xx outcome; retried by the next trigger.
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'sync trigger',
+        ),
+      );
+      rethrow;
+    }
+  };
+});
+
 /// Offline-first repository for expenses and expense categories.
 final expensesRepositoryProvider = Provider<ExpensesRepository>((ref) {
-  return DriftExpensesRepository(
+  final inner = DriftExpensesRepository(
     database: ref.watch(appDatabaseProvider),
     syncQueue: ref.watch(syncQueueProvider),
   );
+  return _SyncOnWriteExpensesRepository(
+    inner: inner,
+    onWrite: ref.watch(syncTriggerProvider),
+  );
 });
+
+class _SyncOnWriteExpensesRepository implements ExpensesRepository {
+  _SyncOnWriteExpensesRepository({
+    required ExpensesRepository inner,
+    required Future<void> Function() onWrite,
+  }) : _inner = inner,
+       _onWrite = onWrite;
+
+  final ExpensesRepository _inner;
+  final Future<void> Function() _onWrite;
+
+  @override
+  Stream<List<ExpenseCategory>> watchCategories() => _inner.watchCategories();
+
+  @override
+  Stream<List<Expense>> watchMonth(int year, int month, {String? categoryId}) =>
+      _inner.watchMonth(year, month, categoryId: categoryId);
+
+  @override
+  Future<Expense> addExpense({
+    required String categoryId,
+    required Decimal amount,
+    required ExpenseCurrency currency,
+    required DateTime spentOn,
+    String? note,
+  }) async {
+    final created = await _inner.addExpense(
+      categoryId: categoryId,
+      amount: amount,
+      currency: currency,
+      spentOn: spentOn,
+      note: note,
+    );
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<void> updateExpense(Expense expense) async {
+    await _inner.updateExpense(expense);
+    unawaited(_onWrite());
+  }
+
+  @override
+  Future<void> deleteExpense(String id) async {
+    await _inner.deleteExpense(id);
+    unawaited(_onWrite());
+  }
+
+  @override
+  Future<void> ensureDefaultCategories() async {
+    await _inner.ensureDefaultCategories();
+    unawaited(_onWrite());
+  }
+}

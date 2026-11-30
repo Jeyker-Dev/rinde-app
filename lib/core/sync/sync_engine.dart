@@ -47,10 +47,10 @@ class SyncEngine {
     required SyncApi api,
     required List<SyncEntityHandler> handlers,
     DateTime Function()? now,
-  })  : _database = database,
-        _api = api,
-        _handlers = handlers,
-        _now = now ?? DateTime.now;
+  }) : _database = database,
+       _api = api,
+       _handlers = handlers,
+       _now = now ?? DateTime.now;
 
   static const blockedRetryDelay = Duration(hours: 1);
   static const _cursorKey = 'changes_cursor';
@@ -60,11 +60,36 @@ class SyncEngine {
   final List<SyncEntityHandler> _handlers;
   final DateTime Function() _now;
 
-  Future<SyncRunResult>? _running;
+  Future<SyncRunResult>? _activeRun;
+  Future<SyncRunResult>? _followUpRun;
 
-  /// Runs push and pull. Overlapping calls share the run in progress.
+  /// Runs push and pull. Requests made while a run is in flight coalesce into
+  /// at most one sequential follow-up run, never starting two concurrent runs.
   Future<SyncRunResult> sync() {
-    return _running ??= _run().whenComplete(() => _running = null);
+    if (_activeRun == null) {
+      return _startRun();
+    }
+    return _followUpRun ??= _scheduleFollowUp();
+  }
+
+  Future<SyncRunResult> _startRun() {
+    late final Future<SyncRunResult> wrapped;
+    wrapped = _run().whenComplete(() {
+      if (identical(_activeRun, wrapped)) {
+        _activeRun = null;
+      }
+    });
+    _activeRun = wrapped;
+    return wrapped;
+  }
+
+  Future<SyncRunResult> _scheduleFollowUp() async {
+    final current = _activeRun;
+    if (current != null) {
+      await current.then<void>((_) {}, onError: (_, _) {});
+    }
+    _followUpRun = null;
+    return _startRun();
   }
 
   Future<SyncRunResult> _run() async {
@@ -107,7 +132,10 @@ class SyncEngine {
     try {
       response = isDelete
           ? await _api.delete(path)
-          : await _api.put(path, jsonDecode(row.payload) as Map<String, dynamic>);
+          : await _api.put(
+              path,
+              jsonDecode(row.payload) as Map<String, dynamic>,
+            );
     } on SyncNetworkException {
       await _markAttempt(row);
       rethrow;
@@ -128,9 +156,9 @@ class SyncEngine {
   }
 
   Future<void> _pull() async {
-    final cursor = await (_database.select(_database.syncState)
-          ..where((t) => t.key.equals(_cursorKey)))
-        .getSingleOrNull();
+    final cursor = await (_database.select(
+      _database.syncState,
+    )..where((t) => t.key.equals(_cursorKey))).getSingleOrNull();
     final changes = await _api.changesSince(cursor?.value);
 
     await _database.transaction(() async {
@@ -141,7 +169,9 @@ class SyncEngine {
           await _applyPulled(handler, row);
         }
       }
-      await _database.into(_database.syncState).insertOnConflictUpdate(
+      await _database
+          .into(_database.syncState)
+          .insertOnConflictUpdate(
             SyncStateCompanion.insert(
               key: _cursorKey,
               value: changes['next_cursor'] as String,
@@ -150,21 +180,28 @@ class SyncEngine {
     });
   }
 
-  Future<void> _applyPulled(SyncEntityHandler handler, Map<String, dynamic> row) async {
+  Future<void> _applyPulled(
+    SyncEntityHandler handler,
+    Map<String, dynamic> row,
+  ) async {
     final id = row['id'] as String;
-    final pending = _database.syncOutbox.entity.equals(handler.entity) &
+    final pending =
+        _database.syncOutbox.entity.equals(handler.entity) &
         _database.syncOutbox.entityId.equals(id);
 
     if (row['deleted_at'] != null) {
-      await (_database.delete(_database.syncOutbox)..where((_) => pending)).go();
+      await (_database.delete(
+        _database.syncOutbox,
+      )..where((_) => pending)).go();
       await handler.applyServerRow(row);
       return;
     }
 
-    final hasPendingWrite = await (_database.select(_database.syncOutbox)
-          ..where((_) => pending)
-          ..limit(1))
-        .getSingleOrNull();
+    final hasPendingWrite =
+        await (_database.select(_database.syncOutbox)
+              ..where((_) => pending)
+              ..limit(1))
+            .getSingleOrNull();
     if (hasPendingWrite == null) {
       await handler.applyServerRow(row);
     }
@@ -173,17 +210,20 @@ class SyncEngine {
   SyncEntityHandler _handlerFor(String entity) =>
       _handlers.firstWhere((h) => h.entity == entity);
 
-  Future<void> _removeWrite(int seq) =>
-      (_database.delete(_database.syncOutbox)..where((t) => t.seq.equals(seq))).go();
+  Future<void> _removeWrite(int seq) => (_database.delete(
+    _database.syncOutbox,
+  )..where((t) => t.seq.equals(seq))).go();
 
   Future<void> _markAttempt(SyncOutboxRow row) =>
-      (_database.update(_database.syncOutbox)..where((t) => t.seq.equals(row.seq)))
+      (_database.update(_database.syncOutbox)
+            ..where((t) => t.seq.equals(row.seq)))
           .write(SyncOutboxCompanion(attempts: Value(row.attempts + 1)));
 
   Future<void> _block(SyncOutboxRow row, SyncResponse response) {
     final detail = response.body['detail'];
-    return (_database.update(_database.syncOutbox)..where((t) => t.seq.equals(row.seq)))
-        .write(
+    return (_database.update(
+      _database.syncOutbox,
+    )..where((t) => t.seq.equals(row.seq))).write(
       SyncOutboxCompanion(
         attempts: Value(row.attempts + 1),
         nextAttemptAt: Value(_now().add(blockedRetryDelay)),

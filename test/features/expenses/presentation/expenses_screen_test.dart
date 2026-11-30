@@ -141,6 +141,7 @@ Widget _buildScreen({
   ExpensesRatesSnapshot? rates,
   VoidCallback? onOpenRates,
   VoidCallback? onAddExpense,
+  Future<void> Function()? onRefresh,
   double textScale = 1.0,
 }) {
   return ProviderScope(
@@ -158,6 +159,7 @@ Widget _buildScreen({
         rates: rates ?? _sampleRates(),
         onOpenRates: onOpenRates ?? () {},
         onAddExpense: onAddExpense ?? () {},
+        onRefresh: onRefresh,
       ),
     ),
   );
@@ -564,6 +566,66 @@ void main() {
         tester.getSize(find.widgetWithText(ChoiceChip, 'All')).height,
         greaterThanOrEqualTo(48),
       );
+    },
+  );
+
+  testWidgets(
+    'pull to refresh calls onRefresh and ends spinner when future completes',
+    (tester) async {
+      final repo = FakeExpensesRepository(
+        expensesByMonth: {
+          (2026, 11): [
+            _expense(
+              id: 'e1',
+              categoryId: DefaultCategories.groceriesId,
+              amount: '10.00',
+              currency: ExpenseCurrency.usd,
+              spentOn: DateTime.utc(2026, 11, 12),
+              note: 'Coffee',
+            ),
+          ],
+        },
+      );
+      addTearDown(repo.dispose);
+
+      var refreshCompleter = Completer<void>();
+      var refreshCalls = 0;
+
+      await tester.pumpWidget(
+        _buildScreen(
+          repo: repo,
+          now: novClock,
+          onRefresh: () {
+            refreshCalls++;
+            return refreshCompleter.future;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(refreshCalls, 1);
+      expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+
+      refreshCompleter.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+
+      // Also completes cleanly when a subsequent refresh completes after failure.
+      refreshCompleter = Completer<void>();
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(refreshCalls, 2);
+
+      refreshCompleter.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
     },
   );
 }

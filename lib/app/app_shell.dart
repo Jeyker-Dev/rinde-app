@@ -20,11 +20,17 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(ref.read(expensesRepositoryProvider).ensureDefaultCategories());
-      ref.read(ratesRefreshControllerProvider.notifier).refresh();
+      unawaited(_initializeAfterFirstFrame());
     });
+  }
+
+  Future<void> _initializeAfterFirstFrame() async {
+    await ref.read(expensesRepositoryProvider).ensureDefaultCategories();
+    if (!mounted) return;
+    unawaited(ref.read(ratesRefreshControllerProvider.notifier).refresh());
+    await ref.read(syncTriggerProvider)();
   }
 
   @override

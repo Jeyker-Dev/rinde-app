@@ -1,5 +1,6 @@
 import 'package:ahorra_app/app/app.dart';
 import 'package:ahorra_app/app/app_providers.dart';
+import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
@@ -128,6 +129,16 @@ class _RouterFakeExpensesRepository implements ExpensesRepository {
   }
 }
 
+class _RouterFakeSyncEngine implements SyncEngine {
+  int syncCalls = 0;
+
+  @override
+  Future<SyncRunResult> sync() async {
+    syncCalls++;
+    return const SyncRunResult(pushed: 0, blocked: 0, offline: false);
+  }
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('es_VE');
@@ -135,6 +146,7 @@ void main() {
 
   testWidgets('redirects to login when no tokens are stored', (tester) async {
     final expensesRepository = _RouterFakeExpensesRepository();
+    final syncEngine = _RouterFakeSyncEngine();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -145,6 +157,7 @@ void main() {
             _RouterFakeRatesRepository(),
           ),
           expensesRepositoryProvider.overrideWithValue(expensesRepository),
+          syncEngineProvider.overrideWithValue(syncEngine),
           clockProvider.overrideWithValue(
             () => DateTime.utc(2026, 11, 25, 17, 0),
           ),
@@ -158,6 +171,7 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Rinde'), findsOneWidget);
     expect(expensesRepository.ensureDefaultCategoriesCalls, 0);
+    expect(syncEngine.syncCalls, 0);
 
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.title, 'Rinde');
@@ -168,6 +182,7 @@ void main() {
     'authenticated startup opens Home shell with 5 tabs and navigates to /rates full-screen',
     (tester) async {
       final expensesRepository = _RouterFakeExpensesRepository();
+      final syncEngine = _RouterFakeSyncEngine();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -178,6 +193,7 @@ void main() {
               _RouterFakeRatesRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(expensesRepository),
+            syncEngineProvider.overrideWithValue(syncEngine),
             clockProvider.overrideWithValue(
               () => DateTime.utc(2026, 11, 25, 17, 0),
             ),
@@ -188,6 +204,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(expensesRepository.ensureDefaultCategoriesCalls, 1);
+      expect(syncEngine.syncCalls, 1);
       expect(find.byType(NavigationBar), findsOneWidget);
       for (final label in ['Home', 'Income', 'Shopping', 'Expenses', 'Goals']) {
         expect(find.text(label), findsWidgets);
@@ -238,6 +255,7 @@ void main() {
             _RouterFakeRatesRepository(),
           ),
           expensesRepositoryProvider.overrideWithValue(expensesRepository),
+          syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
           clockProvider.overrideWithValue(
             () => DateTime.utc(2026, 11, 25, 17, 0),
           ),

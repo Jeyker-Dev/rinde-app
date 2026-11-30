@@ -194,6 +194,7 @@ class _ExpensesContainer extends ConsumerWidget {
       ),
       onOpenRates: () => context.push(AppRoutes.rates),
       onAddExpense: () => context.push(AppRoutes.addExpense),
+      onRefresh: ref.watch(syncTriggerProvider),
     );
   }
 }

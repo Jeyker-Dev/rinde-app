@@ -28,6 +28,7 @@ class ExpensesScreen extends ConsumerWidget {
     required this.rates,
     required this.onOpenRates,
     required this.onAddExpense,
+    this.onRefresh,
   });
 
   static const skeletonKey = Key('expenses_loading_skeleton');
@@ -36,6 +37,9 @@ class ExpensesScreen extends ConsumerWidget {
   final ExpensesRatesSnapshot rates;
   final VoidCallback onOpenRates;
   final VoidCallback onAddExpense;
+  final Future<void> Function()? onRefresh;
+
+  static Future<void> _noopRefresh() async {}
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,17 +86,20 @@ class ExpensesScreen extends ConsumerWidget {
               icon: const Icon(Icons.add),
               label: const Text('Add expense'),
             ),
-      body: _buildBody(
-        context: context,
-        ref: ref,
-        monthLabel: monthLabel,
-        selectedCategoryId: selectedCategoryId,
-        categoriesAsync: categoriesAsync,
-        expensesAsync: expensesAsync,
-        categories: categories,
-        expenses: expenses,
-        isInitialLoading: isInitialLoading,
-        isEmptyMonth: isEmptyMonth,
+      body: RefreshIndicator(
+        onRefresh: onRefresh ?? _noopRefresh,
+        child: _buildBody(
+          context: context,
+          ref: ref,
+          monthLabel: monthLabel,
+          selectedCategoryId: selectedCategoryId,
+          categoriesAsync: categoriesAsync,
+          expensesAsync: expensesAsync,
+          categories: categories,
+          expenses: expenses,
+          isInitialLoading: isInitialLoading,
+          isEmptyMonth: isEmptyMonth,
+        ),
       ),
     );
   }
@@ -141,6 +148,7 @@ class ExpensesScreen extends ConsumerWidget {
 
     if (isEmptyMonth) {
       return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           rateChip,
@@ -164,6 +172,7 @@ class ExpensesScreen extends ConsumerWidget {
     };
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
       children: [
         rateChip,
@@ -865,16 +874,26 @@ class _ExpensesErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          'Could not load expenses.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Could not load expenses.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -885,6 +904,7 @@ class _ExpensesSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: const [
         SkeletonBox(

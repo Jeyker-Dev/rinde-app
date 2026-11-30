@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ahorra_app/core/db/app_database.dart';
@@ -39,11 +40,11 @@ class FakeSyncApi implements SyncApi {
 }
 
 Map<String, dynamic> _emptyChanges(String cursor) => {
-      'next_cursor': cursor,
-      'expense_categories': <dynamic>[],
-      'expenses': <dynamic>[],
-      'tombstones': <dynamic>[],
-    };
+  'next_cursor': cursor,
+  'expense_categories': <dynamic>[],
+  'expenses': <dynamic>[],
+  'tombstones': <dynamic>[],
+};
 
 /// Handler that records what the engine asks it to apply.
 class RecordingHandler implements SyncEntityHandler {
@@ -60,7 +61,8 @@ class RecordingHandler implements SyncEntityHandler {
   String resourcePath(String id) => '$basePath/$id';
 
   @override
-  Future<void> applyServerRow(Map<String, dynamic> row) async => applied.add(row);
+  Future<void> applyServerRow(Map<String, dynamic> row) async =>
+      applied.add(row);
 }
 
 void main() {
@@ -77,7 +79,11 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     api = FakeSyncApi();
     queue = SyncQueue(db, now: () => now);
-    categories = RecordingHandler('expense_category', 'expense_categories', '/expenses/categories');
+    categories = RecordingHandler(
+      'expense_category',
+      'expense_categories',
+      '/expenses/categories',
+    );
     expenses = RecordingHandler('expense', 'expenses', '/expenses');
     engine = SyncEngine(
       database: db,
@@ -88,82 +94,127 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<List<SyncOutboxRow>> outbox() =>
-      (db.select(db.syncOutbox)..orderBy([(t) => OrderingTerm.asc(t.seq)])).get();
+  Future<List<SyncOutboxRow>> outbox() => (db.select(
+    db.syncOutbox,
+  )..orderBy([(t) => OrderingTerm.asc(t.seq)])).get();
 
   group('push', () {
-    test('sends queued writes in order, clears them and applies the server rows', () async {
-      await queue.enqueueUpsert(entity: 'expense_category', id: 'c1', payload: {'name': 'Groceries'});
-      await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {'amount': '10.00'});
-      await queue.enqueueDelete(entity: 'expense', id: 'e2');
-      api.script['PUT /expenses/e1'] = SyncResponse(201, {'id': 'e1', 'bcv_rate_value': '220.00'});
+    test(
+      'sends queued writes in order, clears them and applies the server rows',
+      () async {
+        await queue.enqueueUpsert(
+          entity: 'expense_category',
+          id: 'c1',
+          payload: {'name': 'Groceries'},
+        );
+        await queue.enqueueUpsert(
+          entity: 'expense',
+          id: 'e1',
+          payload: {'amount': '10.00'},
+        );
+        await queue.enqueueDelete(entity: 'expense', id: 'e2');
+        api.script['PUT /expenses/e1'] = SyncResponse(201, {
+          'id': 'e1',
+          'bcv_rate_value': '220.00',
+        });
 
-      final result = await engine.sync();
+        final result = await engine.sync();
 
-      expect(api.calls.take(3), [
-        'PUT /expenses/categories/c1',
-        'PUT /expenses/e1',
-        'DELETE /expenses/e2',
-      ]);
-      expect(await outbox(), isEmpty);
-      expect(expenses.applied.first, {'id': 'e1', 'bcv_rate_value': '220.00'});
-      expect(result.pushed, 3);
-      expect(result.offline, isFalse);
-    });
+        expect(api.calls.take(3), [
+          'PUT /expenses/categories/c1',
+          'PUT /expenses/e1',
+          'DELETE /expenses/e2',
+        ]);
+        expect(await outbox(), isEmpty);
+        expect(expenses.applied.first, {
+          'id': 'e1',
+          'bcv_rate_value': '220.00',
+        });
+        expect(result.pushed, 3);
+        expect(result.offline, isFalse);
+      },
+    );
 
-    test('a second upsert for the same id replaces the queued payload', () async {
-      await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {'amount': '10.00'});
-      await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {'amount': '12.50'});
+    test(
+      'a second upsert for the same id replaces the queued payload',
+      () async {
+        await queue.enqueueUpsert(
+          entity: 'expense',
+          id: 'e1',
+          payload: {'amount': '10.00'},
+        );
+        await queue.enqueueUpsert(
+          entity: 'expense',
+          id: 'e1',
+          payload: {'amount': '12.50'},
+        );
 
-      final rows = await outbox();
-      expect(rows, hasLength(1));
-      expect(jsonDecode(rows.single.payload), {'amount': '12.50'});
-    });
+        final rows = await outbox();
+        expect(rows, hasLength(1));
+        expect(jsonDecode(rows.single.payload), {'amount': '12.50'});
+      },
+    );
 
-    test('without network it stops, keeps every write and reports offline', () async {
-      await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
-      await queue.enqueueUpsert(entity: 'expense', id: 'e2', payload: {});
-      api.script['PUT /expenses/e1'] = const SyncNetworkException();
+    test(
+      'without network it stops, keeps every write and reports offline',
+      () async {
+        await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
+        await queue.enqueueUpsert(entity: 'expense', id: 'e2', payload: {});
+        api.script['PUT /expenses/e1'] = const SyncNetworkException();
 
-      final result = await engine.sync();
+        final result = await engine.sync();
 
-      expect(result.offline, isTrue);
-      expect(api.calls, ['PUT /expenses/e1']);
-      final rows = await outbox();
-      expect(rows.map((r) => r.entityId), ['e1', 'e2']);
-      expect(rows.first.attempts, 1);
-      expect(rows.first.nextAttemptAt, isNull);
-    });
+        expect(result.offline, isTrue);
+        expect(api.calls, ['PUT /expenses/e1']);
+        final rows = await outbox();
+        expect(rows.map((r) => r.entityId), ['e1', 'e2']);
+        expect(rows.first.attempts, 1);
+        expect(rows.first.nextAttemptAt, isNull);
+        expect(rows.first.lastError, isNull);
+      },
+    );
 
-    test('a rejected write is blocked for an hour without stopping the rest', () async {
-      await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
-      await queue.enqueueUpsert(entity: 'expense', id: 'e2', payload: {});
-      api.script['PUT /expenses/e1'] =
-          SyncResponse(409, {'detail': 'No BCV rate in force for 2026-11-01'});
+    test(
+      'a rejected write is blocked for an hour without stopping the rest',
+      () async {
+        await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
+        await queue.enqueueUpsert(entity: 'expense', id: 'e2', payload: {});
+        api.script['PUT /expenses/e1'] = SyncResponse(409, {
+          'detail': 'No BCV rate in force for 2026-11-01',
+        });
 
-      final result = await engine.sync();
+        final result = await engine.sync();
 
-      final rows = await outbox();
-      expect(rows.single.entityId, 'e1');
-      expect(rows.single.lastError, '409: No BCV rate in force for 2026-11-01');
-      expect(rows.single.nextAttemptAt!.toUtc(), now.add(const Duration(hours: 1)));
-      expect(api.calls, contains('PUT /expenses/e2'));
-      expect(result.blocked, 1);
+        final rows = await outbox();
+        expect(rows.single.entityId, 'e1');
+        expect(
+          rows.single.lastError,
+          '409: No BCV rate in force for 2026-11-01',
+        );
+        expect(
+          rows.single.nextAttemptAt!.toUtc(),
+          now.add(const Duration(hours: 1)),
+        );
+        expect(api.calls, contains('PUT /expenses/e2'));
+        expect(result.blocked, 1);
 
-      // Not retried before the hour passes.
-      api.calls.clear();
-      await engine.sync();
-      expect(api.calls, isNot(contains('PUT /expenses/e1')));
+        // Not retried before the hour passes.
+        api.calls.clear();
+        await engine.sync();
+        expect(api.calls, isNot(contains('PUT /expenses/e1')));
 
-      now = now.add(const Duration(hours: 1));
-      api.script.remove('PUT /expenses/e1');
-      await engine.sync();
-      expect(await outbox(), isEmpty);
-    });
+        now = now.add(const Duration(hours: 1));
+        api.script.remove('PUT /expenses/e1');
+        await engine.sync();
+        expect(await outbox(), isEmpty);
+      },
+    );
 
     test('deleting something the server never saw counts as done', () async {
       await queue.enqueueDelete(entity: 'expense', id: 'e1');
-      api.script['DELETE /expenses/e1'] = SyncResponse(404, {'detail': 'Expense not found'});
+      api.script['DELETE /expenses/e1'] = SyncResponse(404, {
+        'detail': 'Expense not found',
+      });
 
       await engine.sync();
 
@@ -177,28 +228,74 @@ void main() {
 
       expect(api.calls.where((c) => c == 'PUT /expenses/e1'), hasLength(1));
     });
+
+    test(
+      'two sync calls while one is in flight produce exactly one extra sequential run',
+      () async {
+        final firstPullStarted = Completer<void>();
+        final releaseFirstPull = Completer<void>();
+        final blockingApi = _BlockingPullSyncApi(
+          onChanges: (callNumber) async {
+            if (callNumber == 1) {
+              firstPullStarted.complete();
+              await releaseFirstPull.future;
+            }
+            return _emptyChanges('2026-11-28T12:00:00Z');
+          },
+        );
+        final coalescingEngine = SyncEngine(
+          database: db,
+          api: blockingApi,
+          handlers: [categories, expenses],
+          now: () => now,
+        );
+
+        final firstRun = coalescingEngine.sync();
+        await firstPullStarted.future;
+
+        expect(blockingApi.activeCalls, 1);
+        expect(blockingApi.maxConcurrentCalls, 1);
+
+        final secondRun = coalescingEngine.sync();
+        final thirdRun = coalescingEngine.sync();
+
+        // Still only the first run in flight while held.
+        await Future<void>.delayed(Duration.zero);
+        expect(blockingApi.totalPullCalls, 1);
+        expect(blockingApi.maxConcurrentCalls, 1);
+
+        releaseFirstPull.complete();
+        await Future.wait([firstRun, secondRun, thirdRun]);
+
+        expect(blockingApi.totalPullCalls, 2);
+        expect(blockingApi.maxConcurrentCalls, 1);
+      },
+    );
   });
 
   group('pull', () {
-    test('applies changes per handler in order and stores the next cursor', () async {
-      api.changes = {
-        ..._emptyChanges('2026-11-28T12:00:00Z'),
-        'expense_categories': [
-          {'id': 'c1', 'name': 'Groceries'},
-        ],
-        'expenses': [
-          {'id': 'e1', 'category_id': 'c1'},
-        ],
-      };
+    test(
+      'applies changes per handler in order and stores the next cursor',
+      () async {
+        api.changes = {
+          ..._emptyChanges('2026-11-28T12:00:00Z'),
+          'expense_categories': [
+            {'id': 'c1', 'name': 'Groceries'},
+          ],
+          'expenses': [
+            {'id': 'e1', 'category_id': 'c1'},
+          ],
+        };
 
-      await engine.sync();
-      api.changes = _emptyChanges('2026-11-28T13:00:00Z');
-      await engine.sync();
+        await engine.sync();
+        api.changes = _emptyChanges('2026-11-28T13:00:00Z');
+        await engine.sync();
 
-      expect(categories.applied.single['id'], 'c1');
-      expect(expenses.applied.single['id'], 'e1');
-      expect(api.sinceCalls, [null, '2026-11-28T12:00:00Z']);
-    });
+        expect(categories.applied.single['id'], 'c1');
+        expect(expenses.applied.single['id'], 'e1');
+        expect(api.sinceCalls, [null, '2026-11-28T12:00:00Z']);
+      },
+    );
 
     test('a row with an unsent local change is not overwritten', () async {
       await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
@@ -215,21 +312,26 @@ void main() {
       expect(expenses.applied, isEmpty);
     });
 
-    test('a server-side delete wins and drops queued writes for that id', () async {
-      await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
-      api.script['PUT /expenses/e1'] = SyncResponse(409, {'detail': 'Expense was deleted'});
-      api.changes = {
-        ..._emptyChanges('2026-11-28T12:00:00Z'),
-        'expenses': [
-          {'id': 'e1', 'deleted_at': '2026-11-28T11:00:00Z'},
-        ],
-      };
+    test(
+      'a server-side delete wins and drops queued writes for that id',
+      () async {
+        await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});
+        api.script['PUT /expenses/e1'] = SyncResponse(409, {
+          'detail': 'Expense was deleted',
+        });
+        api.changes = {
+          ..._emptyChanges('2026-11-28T12:00:00Z'),
+          'expenses': [
+            {'id': 'e1', 'deleted_at': '2026-11-28T11:00:00Z'},
+          ],
+        };
 
-      await engine.sync();
+        await engine.sync();
 
-      expect(expenses.applied.single['deleted_at'], '2026-11-28T11:00:00Z');
-      expect(await outbox(), isEmpty);
-    });
+        expect(expenses.applied.single['deleted_at'], '2026-11-28T11:00:00Z');
+        expect(await outbox(), isEmpty);
+      },
+    );
 
     test('keeps the old cursor when the pull fails', () async {
       api.changes = _emptyChanges('2026-11-28T12:00:00Z');
@@ -257,4 +359,27 @@ class _ThrowingChangesApi extends FakeSyncApi {
   @override
   Future<Map<String, dynamic>> changesSince(String? since) async =>
       throw const SyncNetworkException();
+}
+
+class _BlockingPullSyncApi extends FakeSyncApi {
+  _BlockingPullSyncApi({required this.onChanges});
+
+  final Future<Map<String, dynamic>> Function(int callNumber) onChanges;
+  int totalPullCalls = 0;
+  int activeCalls = 0;
+  int maxConcurrentCalls = 0;
+
+  @override
+  Future<Map<String, dynamic>> changesSince(String? since) async {
+    totalPullCalls++;
+    activeCalls++;
+    if (activeCalls > maxConcurrentCalls) {
+      maxConcurrentCalls = activeCalls;
+    }
+    try {
+      return await onChanges(totalPullCalls);
+    } finally {
+      activeCalls--;
+    }
+  }
 }
