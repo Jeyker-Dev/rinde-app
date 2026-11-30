@@ -25,8 +25,8 @@ Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorr
 | T2 | S1, S4, S5 | inline | hecha, commiteada; verificador pendiente | ver log |
 | T3 | S1, S5 | inline | hecha junto con T2 (`SyncEngine`) | — |
 | T4 | S2, S5, S6, S7 | Antigravity | hecha, revisada por Claude (aprobada con observaciones) | `54dfeca` |
-| T5 | S2, S3 | Antigravity | prompt entregado (`odd/prompts/T5-expenses-screen.md`) | — |
-| T6 | S2, S3 | Antigravity | pendiente | — |
+| T5 | S2, S3 | Antigravity | hecha, revisada por Claude (aprobada: analyze y tests en verde) | `3c89357` |
+| T6 | S2, S3 | Antigravity | prompt entregado (`odd/prompts/T6-add-expense-screen.md`) | — |
 | T7 | S1, S4 | Antigravity | pendiente | — |
 
 - **T1** Drift `schemaVersion` 3: tablas `expense_categories`, `expenses`, `sync_outbox` y `sync_state` (cursor), con migración desde la versión 2 y su test. Riesgo: ítem 1 (migración).
@@ -51,3 +51,4 @@ Ruta: todo inline (no hay unidades paralelas independientes; T2–T6 dependen de
 - **L9** (2026-11-28) Usuario: "hace el commit y luego dame el prompt de la siguiente tarea". T2/T3 se commitean tal como están; desde T4 la implementa Antigravity con prompts preparados por Claude, y Claude revisa lo entregado.
 - **L7** Línea acumulada: unas 750 líneas con T2/T3, por encima de 400. Pendiente: elegir estrategia de cadena antes de ese commit.
 - **L10** (2026-11-28) Revisión de T4 (`54dfeca`, Antigravity): `flutter analyze` limpio y 87 tests en verde, corridos por Claude; cada escritura y su envío a la cola van en una transacción; payload según S5; los handlers parsean decimales como texto; las categorías por defecto tienen id fijo. Observaciones, sin bloqueo: (1) `updateExpense` con otra fecha deja la vista previa de tasa del día anterior hasta que sincroniza; (2) `updateExpense` sobre un gasto borrado o inexistente no hace nada en silencio. Pendiente: el verificador independiente de la cola (T2).
+- **L11** (2026-11-30) Revisión de T5 (`3c89357`, Antigravity): `flutter analyze` sin issues y `flutter test` en verde, corridos por Claude; los 10 archivos del reporte coinciden con el commit. Sin `double` para dinero (los únicos usos son de layout). El reporte traía las salidas vacías: se verificó corriendo los comandos. Prompt de T6 en `odd/prompts/T6-add-expense-screen.md`.
