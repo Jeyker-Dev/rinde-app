@@ -1,7 +1,9 @@
+import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/app/app_shell.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/login_screen.dart';
+import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_screen.dart';
 import 'package:ahorra_app/features/goals/presentation/goals_screen.dart';
 import 'package:ahorra_app/features/home/presentation/home_screen.dart';
@@ -100,7 +102,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.expenses,
-                builder: (context, state) => const ExpensesScreen(),
+                builder: (context, state) => const _ExpensesContainer(),
               ),
             ],
           ),
@@ -131,7 +133,8 @@ class _HomeContainer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(currentTimeProvider);
-    final current = ref.watch(currentRatesProvider).value ??
+    final current =
+        ref.watch(currentRatesProvider).value ??
         const CurrentRatesSnapshot(bcv: null, usdt: null);
     final refreshState = ref.watch(ratesRefreshControllerProvider);
 
@@ -140,9 +143,12 @@ class _HomeContainer extends ConsumerWidget {
 
     return HomeScreen(
       rates: HomeRatesSummary(
-        bcvText: current.bcv == null ? '—' : formatVeDecimal(current.bcv!.value),
-        usdtText:
-            current.usdt == null ? '—' : formatVeDecimal(current.usdt!.value),
+        bcvText: current.bcv == null
+            ? '—'
+            : formatVeDecimal(current.bcv!.value),
+        usdtText: current.usdt == null
+            ? '—'
+            : formatVeDecimal(current.usdt!.value),
         ageText: oldestFetched == null
             ? 'No data'
             : formatRateAge(oldestFetched, now),
@@ -153,6 +159,34 @@ class _HomeContainer extends ConsumerWidget {
       onRefreshRates: () =>
           ref.read(ratesRefreshControllerProvider.notifier).refresh(),
       onSignOut: () => ref.read(authStateProvider.notifier).signOut(),
+    );
+  }
+}
+
+class _ExpensesContainer extends ConsumerWidget {
+  const _ExpensesContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(currentTimeProvider);
+    final current =
+        ref.watch(currentRatesProvider).value ??
+        const CurrentRatesSnapshot(bcv: null, usdt: null);
+    final oldestFetched = oldestCurrentFetchedAt(current);
+    final isStale = isRateStale(oldestFetchedAt: oldestFetched, now: now);
+
+    return ExpensesScreen(
+      repository: ref.watch(expensesRepositoryProvider),
+      rates: ExpensesRatesSnapshot(
+        bcvValue: current.bcv?.value,
+        usdtValue: current.usdt?.value,
+        ageText: oldestFetched == null
+            ? 'No data'
+            : formatRateAge(oldestFetched, now),
+        isStale: isStale,
+      ),
+      onOpenRates: () => context.push(AppRoutes.rates),
+      onAddExpense: () {},
     );
   }
 }

@@ -8,10 +8,12 @@ import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/expenses/data/drift_expenses_repository.dart';
 import 'package:ahorra_app/features/expenses/data/expense_sync_handlers.dart';
 import 'package:ahorra_app/features/expenses/domain/expenses_repository.dart';
+import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
+import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
-/// Composition-root overrides wiring `core/` ports to `features/` adapters.
+/// Composition-root overrides wiring `core/` and cross-feature ports.
 final List<Override> appProviderOverrides = [
   authTokenDelegateProvider.overrideWith((ref) {
     return AuthSessionDelegate(
@@ -22,6 +24,7 @@ final List<Override> appProviderOverrides = [
       },
     );
   }),
+  expensesClockProvider.overrideWith((ref) => ref.watch(clockProvider)),
 ];
 
 /// Local write queue recording offline mutations for [syncEngineProvider].

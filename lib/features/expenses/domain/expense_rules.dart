@@ -3,6 +3,8 @@ import 'package:decimal/decimal.dart';
 
 const expenseAmountScale = 2;
 const expenseNoteMaxLength = 500;
+const _caracasOffset = Duration(hours: 4);
+const _divisionScale = 20;
 final Decimal _half = Decimal.parse('0.5');
 
 /// Validates that [amount] is strictly positive and rounds it to 2 decimals
@@ -32,6 +34,25 @@ String? normalizeExpenseNote(String? note) {
 /// Normalizes a calendar date to UTC midnight, discarding any time component.
 DateTime normalizeCalendarDate(DateTime date) =>
     DateTime.utc(date.year, date.month, date.day);
+
+/// Returns the first day of the current month in `America/Caracas` (`UTC-4`).
+DateTime caracasMonthStart(DateTime utcNow) {
+  final shifted = utcNow.toUtc().subtract(_caracasOffset);
+  return DateTime.utc(shifted.year, shifted.month);
+}
+
+/// Divides [numerator] by [denominator] using exact decimal/rational division
+/// and rounds the quotient half-to-even to [scale] fractional digits.
+Decimal divideHalfEven(
+  Decimal numerator,
+  Decimal denominator, {
+  required int scale,
+}) {
+  final quotient = (numerator / denominator).toDecimal(
+    scaleOnInfinitePrecision: _divisionScale,
+  );
+  return roundHalfEven(quotient, scale: scale);
+}
 
 /// Rounds [value] to [scale] fractional digits using bankers' rounding (half to even).
 Decimal roundHalfEven(Decimal value, {required int scale}) {

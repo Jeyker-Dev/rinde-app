@@ -192,6 +192,16 @@ void main() {
       expect(find.text('Rates'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
       expect(expensesRepository.ensureDefaultCategoriesCalls, 1);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Expenses'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Spent in November 2026'), findsNothing);
+      expect(find.text('No expenses in November 2026'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Add expense'), findsOneWidget);
     },
   );
 }
