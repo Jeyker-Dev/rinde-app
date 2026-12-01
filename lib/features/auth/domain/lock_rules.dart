@@ -1,6 +1,9 @@
 /// Default delay before auto-locking after the app moves to the background.
 const Duration defaultAutoLockTimeout = Duration.zero;
 
+/// Maximum consecutive failed biometric attempts before hiding fingerprint unlock.
+const int maxBiometricFailures = 3;
+
 /// Returns `true` when [resumedAt] is at least [timeout] after [backgroundedAt].
 bool shouldLockAfterBackground({
   required DateTime? backgroundedAt,

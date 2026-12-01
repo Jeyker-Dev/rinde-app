@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
+import 'package:ahorra_app/features/auth/domain/biometric_authenticator.dart';
 import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
@@ -62,6 +63,22 @@ class _FakeAuthRepository implements AuthRepository {
     _hasTokens = false;
     await pinStore.clearPin();
   }
+}
+
+class _FakeBiometricAuthenticator implements BiometricAuthenticator {
+  _FakeBiometricAuthenticator({
+    this.available = false,
+    this.authenticateResult = false,
+  });
+
+  bool available;
+  bool authenticateResult;
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<bool> authenticate() async => authenticateResult;
 }
 
 class _TestUnlockApp extends ConsumerStatefulWidget {
@@ -139,11 +156,15 @@ class _TestUnlockAppState extends ConsumerState<_TestUnlockApp> {
 Widget _buildRouterTestApp({
   required _FakePinStore pinStore,
   required _FakeAuthRepository authRepository,
+  BiometricAuthenticator? biometricAuthenticator,
 }) {
   return ProviderScope(
     overrides: [
       pinStoreProvider.overrideWithValue(pinStore),
       authRepositoryProvider.overrideWithValue(authRepository),
+      biometricAuthenticatorProvider.overrideWithValue(
+        biometricAuthenticator ?? _FakeBiometricAuthenticator(),
+      ),
     ],
     child: const _TestUnlockApp(),
   );
@@ -292,6 +313,9 @@ void main() {
             overrides: [
               pinStoreProvider.overrideWithValue(pinStore),
               authRepositoryProvider.overrideWithValue(authRepo),
+              biometricAuthenticatorProvider.overrideWithValue(
+                _FakeBiometricAuthenticator(available: false),
+              ),
             ],
             child: MaterialApp(
               theme: AhorraTheme.light(),
@@ -303,6 +327,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
+      expect(find.byKey(UnlockScreen.fingerprintKey), findsNothing);
       for (final digit in ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) {
         final size = tester.getSize(find.widgetWithText(TextButton, digit));
         expect(size.width, greaterThanOrEqualTo(48));
@@ -313,6 +338,113 @@ void main() {
       );
       expect(backspaceSize.width, greaterThanOrEqualTo(48));
       expect(backspaceSize.height, greaterThanOrEqualTo(48));
+    },
+  );
+
+  testWidgets(
+    'renders at 360 dp with 2.0 text scale and fingerprint key present without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pinStore = _FakePinStore(expectedPin: '2580');
+      final authRepo = _FakeAuthRepository(pinStore);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 640),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: ProviderScope(
+            overrides: [
+              pinStoreProvider.overrideWithValue(pinStore),
+              authRepositoryProvider.overrideWithValue(authRepo),
+              biometricAuthenticatorProvider.overrideWithValue(
+                _FakeBiometricAuthenticator(available: true),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AhorraTheme.light(),
+              home: const UnlockScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final fingerprintFinder = find.byKey(UnlockScreen.fingerprintKey);
+      expect(fingerprintFinder, findsOneWidget);
+      final fingerprintSize = tester.getSize(fingerprintFinder);
+      expect(fingerprintSize.width, greaterThanOrEqualTo(48));
+      expect(fingerprintSize.height, greaterThanOrEqualTo(48));
+    },
+  );
+
+  testWidgets('fingerprint unlock succeeds and leaves unlock screen', (
+    tester,
+  ) async {
+    final pinStore = _FakePinStore(expectedPin: '2580');
+    final authRepo = _FakeAuthRepository(pinStore);
+    final bio = _FakeBiometricAuthenticator(
+      available: true,
+      authenticateResult: true,
+    );
+
+    await tester.pumpWidget(
+      _buildRouterTestApp(
+        pinStore: pinStore,
+        authRepository: authRepo,
+        biometricAuthenticator: bio,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(UnlockScreen.fingerprintKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Home target'), findsOneWidget);
+  });
+
+  testWidgets(
+    'failed biometric attempts show no error and hide fingerprint key after 3 failures',
+    (tester) async {
+      final pinStore = _FakePinStore(expectedPin: '2580');
+      final authRepo = _FakeAuthRepository(pinStore);
+      final bio = _FakeBiometricAuthenticator(
+        available: true,
+        authenticateResult: false,
+      );
+
+      await tester.pumpWidget(
+        _buildRouterTestApp(
+          pinStore: pinStore,
+          authRepository: authRepo,
+          biometricAuthenticator: bio,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 3; i++) {
+        expect(find.byKey(UnlockScreen.fingerprintKey), findsOneWidget);
+        await tester.tap(find.byKey(UnlockScreen.fingerprintKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Wrong PIN'), findsNothing);
+        expect(find.text('Welcome back'), findsOneWidget);
+      }
+
+      expect(find.byKey(UnlockScreen.fingerprintKey), findsNothing);
+
+      await tester.tap(find.text('2'));
+      await tester.tap(find.text('5'));
+      await tester.tap(find.text('8'));
+      await tester.tap(find.text('0'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Home target'), findsOneWidget);
     },
   );
 }

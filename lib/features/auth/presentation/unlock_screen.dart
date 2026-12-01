@@ -13,6 +13,7 @@ class UnlockScreen extends ConsumerStatefulWidget {
   const UnlockScreen({super.key});
 
   static const backspaceKey = Key('unlock_backspace_key');
+  static const fingerprintKey = Key('unlock_fingerprint_key');
 
   @override
   ConsumerState<UnlockScreen> createState() => _UnlockScreenState();
@@ -86,6 +87,29 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
     }
   }
 
+  Future<void> _onFingerprintPressed() async {
+    if (_isVerifying || _isSigningOut) return;
+    setState(() {
+      _isVerifying = true;
+      _errorMessage = null;
+    });
+
+    final unlocked = await ref
+        .read(lockStateProvider.notifier)
+        .unlockWithBiometrics();
+    if (!mounted) return;
+
+    if (unlocked) {
+      setState(() {
+        _isVerifying = false;
+        _enteredDigits = '';
+      });
+      return;
+    }
+
+    setState(() => _isVerifying = false);
+  }
+
   Future<void> _signOut() async {
     if (_isVerifying || _isSigningOut) return;
     setState(() => _isSigningOut = true);
@@ -112,6 +136,8 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.ahorraColors;
+    final showFingerprint =
+        ref.watch(biometricUnlockAvailableProvider).value ?? false;
 
     return Scaffold(
       body: SafeArea(
@@ -198,8 +224,10 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
                         _PinKeypad(
                           enabled: !_isVerifying && !_isSigningOut,
                           canDelete: _enteredDigits.isNotEmpty,
+                          showFingerprint: showFingerprint,
                           onDigitPressed: _onDigitPressed,
                           onBackspacePressed: _onBackspacePressed,
+                          onFingerprintPressed: _onFingerprintPressed,
                         ),
                         const SizedBox(height: 24),
                         TextButton(
@@ -283,17 +311,23 @@ class _PinKeypad extends StatelessWidget {
   const _PinKeypad({
     required this.enabled,
     required this.canDelete,
+    required this.showFingerprint,
     required this.onDigitPressed,
     required this.onBackspacePressed,
+    required this.onFingerprintPressed,
   });
 
   final bool enabled;
   final bool canDelete;
+  final bool showFingerprint;
   final ValueChanged<String> onDigitPressed;
   final VoidCallback onBackspacePressed;
+  final VoidCallback onFingerprintPressed;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 300),
       child: Column(
@@ -306,8 +340,26 @@ class _PinKeypad extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              // Biometric fingerprint key is deferred to T3 when local_auth is added.
-              const Expanded(child: SizedBox(height: 56)),
+              Expanded(
+                child: showFingerprint
+                    ? Center(
+                        child: IconButton(
+                          key: UnlockScreen.fingerprintKey,
+                          onPressed: enabled ? onFingerprintPressed : null,
+                          tooltip: 'Unlock with fingerprint',
+                          constraints: const BoxConstraints(
+                            minWidth: 56,
+                            minHeight: 56,
+                          ),
+                          icon: Icon(
+                            Icons.fingerprint,
+                            color: theme.colorScheme.primary,
+                            size: 28,
+                          ),
+                        ),
+                      )
+                    : const SizedBox(height: 56),
+              ),
               Expanded(
                 child: _DigitKey(
                   digit: '0',

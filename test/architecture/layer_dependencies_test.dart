@@ -15,38 +15,44 @@ void main() {
         .toList();
   }
 
-  test('domain layers remain pure Dart without Flutter, Drift, or HTTP imports', () {
-    const forbidden = [
-      'package:flutter/',
-      'package:drift/',
-      'package:dio/',
-      'package:go_router/',
-      'package:flutter_secure_storage/',
-      'package:flutter_riverpod/',
-    ];
+  test(
+    'domain layers remain pure Dart without Flutter, Drift, or HTTP imports',
+    () {
+      const forbidden = [
+        'package:flutter/',
+        'package:drift/',
+        'package:dio/',
+        'package:go_router/',
+        'package:flutter_secure_storage/',
+        'package:flutter_riverpod/',
+        'package:local_auth/',
+        'package:local_auth_platform_interface/',
+        'package:local_auth_android/',
+      ];
 
-    final featuresDir = Directory('${libDir.path}/features');
-    for (final feature in featuresDir.listSync().whereType<Directory>()) {
-      final featureName = feature.uri.pathSegments
-          .where((segment) => segment.isNotEmpty)
-          .last;
-      for (final file in dartFilesUnder('features/$featureName/domain')) {
-        final content = file.readAsStringSync();
-        for (final prefix in forbidden) {
+      final featuresDir = Directory('${libDir.path}/features');
+      for (final feature in featuresDir.listSync().whereType<Directory>()) {
+        final featureName = feature.uri.pathSegments
+            .where((segment) => segment.isNotEmpty)
+            .last;
+        for (final file in dartFilesUnder('features/$featureName/domain')) {
+          final content = file.readAsStringSync();
+          for (final prefix in forbidden) {
+            expect(
+              content.contains(prefix),
+              isFalse,
+              reason: '${file.path} must not import $prefix',
+            );
+          }
           expect(
-            content.contains(prefix),
+            RegExp(r'\bdouble\b').hasMatch(content),
             isFalse,
-            reason: '${file.path} must not import $prefix',
+            reason: '${file.path} must not use double',
           );
         }
-        expect(
-          RegExp(r'\bdouble\b').hasMatch(content),
-          isFalse,
-          reason: '${file.path} must not use double',
-        );
       }
-    }
-  });
+    },
+  );
 
   test('features do not import other features or app/', () {
     final featuresDir = Directory('${libDir.path}/features');
@@ -78,7 +84,9 @@ void main() {
   });
 
   test('core/ never imports features/ or app/', () {
-    final importPattern = RegExp(r"import\s+'package:ahorra_app/(features|app)/");
+    final importPattern = RegExp(
+      r"import\s+'package:ahorra_app/(features|app)/",
+    );
     for (final file in dartFilesUnder('core')) {
       final content = file.readAsStringSync();
       expect(

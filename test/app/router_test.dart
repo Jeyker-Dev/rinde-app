@@ -3,6 +3,7 @@ import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
+import 'package:ahorra_app/features/auth/domain/biometric_authenticator.dart';
 import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/expenses/domain/expense.dart';
@@ -162,6 +163,14 @@ class _RouterFakePinStore implements PinStore {
   }
 }
 
+class _RouterFakeBiometricAuthenticator implements BiometricAuthenticator {
+  @override
+  Future<bool> isAvailable() async => false;
+
+  @override
+  Future<bool> authenticate() async => false;
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('es_VE');
@@ -314,6 +323,9 @@ void main() {
               _RouterFakeAuthRepository(true),
             ),
             pinStoreProvider.overrideWithValue(pinStore),
+            biometricAuthenticatorProvider.overrideWithValue(
+              _RouterFakeBiometricAuthenticator(),
+            ),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),

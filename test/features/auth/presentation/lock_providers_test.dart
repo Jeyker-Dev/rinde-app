@@ -1,5 +1,6 @@
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
+import 'package:ahorra_app/features/auth/domain/biometric_authenticator.dart';
 import 'package:ahorra_app/features/auth/domain/lock_rules.dart';
 import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
@@ -35,6 +36,26 @@ class _FakePinStore implements PinStore {
 
   @override
   Future<void> clearPin() async {}
+}
+
+class _FakeBiometricAuthenticator implements BiometricAuthenticator {
+  _FakeBiometricAuthenticator({
+    this.available = true,
+    this.authenticateResult = true,
+  });
+
+  bool available;
+  bool authenticateResult;
+  int authenticateCalls = 0;
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<bool> authenticate() async {
+    authenticateCalls++;
+    return authenticateResult;
+  }
 }
 
 void main() {
@@ -131,4 +152,133 @@ void main() {
 
     expect(container.read(lockStateProvider).value, isFalse);
   });
+
+  test(
+    'biometricUnlockAvailableProvider reflects biometric availability',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          pinStoreProvider.overrideWithValue(_FakePinStore(hasPin: true)),
+          biometricAuthenticatorProvider.overrideWithValue(
+            _FakeBiometricAuthenticator(available: false),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(biometricUnlockAvailableProvider.future),
+        isFalse,
+      );
+
+      final availableContainer = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          pinStoreProvider.overrideWithValue(_FakePinStore(hasPin: true)),
+          biometricAuthenticatorProvider.overrideWithValue(
+            _FakeBiometricAuthenticator(available: true),
+          ),
+        ],
+      );
+      addTearDown(availableContainer.dispose);
+
+      expect(
+        await availableContainer.read(biometricUnlockAvailableProvider.future),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'unlockWithBiometrics unlocks on success and stays locked on failure',
+    () async {
+      final bio = _FakeBiometricAuthenticator(
+        available: true,
+        authenticateResult: false,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          pinStoreProvider.overrideWithValue(_FakePinStore(hasPin: true)),
+          biometricAuthenticatorProvider.overrideWithValue(bio),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authStateProvider.future);
+      expect(await container.read(lockStateProvider.future), isTrue);
+
+      expect(
+        await container.read(lockStateProvider.notifier).unlockWithBiometrics(),
+        isFalse,
+      );
+      expect(container.read(lockStateProvider).value, isTrue);
+
+      bio.authenticateResult = true;
+      expect(
+        await container.read(lockStateProvider.notifier).unlockWithBiometrics(),
+        isTrue,
+      );
+      expect(container.read(lockStateProvider).value, isFalse);
+    },
+  );
+
+  test(
+    'three consecutive biometric failures hide biometric unlock until PIN unlock',
+    () async {
+      final bio = _FakeBiometricAuthenticator(
+        available: true,
+        authenticateResult: false,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          pinStoreProvider.overrideWithValue(_FakePinStore(hasPin: true)),
+          biometricAuthenticatorProvider.overrideWithValue(bio),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authStateProvider.future);
+      await container.read(lockStateProvider.future);
+
+      expect(
+        await container.read(biometricUnlockAvailableProvider.future),
+        isTrue,
+      );
+
+      await container.read(lockStateProvider.notifier).unlockWithBiometrics();
+      expect(
+        await container.read(biometricUnlockAvailableProvider.future),
+        isTrue,
+      );
+
+      await container.read(lockStateProvider.notifier).unlockWithBiometrics();
+      expect(
+        await container.read(biometricUnlockAvailableProvider.future),
+        isTrue,
+      );
+
+      await container.read(lockStateProvider.notifier).unlockWithBiometrics();
+      expect(
+        await container.read(biometricUnlockAvailableProvider.future),
+        isFalse,
+      );
+
+      // Extra call while hidden does not invoke authenticator again.
+      expect(
+        await container.read(lockStateProvider.notifier).unlockWithBiometrics(),
+        isFalse,
+      );
+      expect(bio.authenticateCalls, 3);
+
+      // Unlocking with the PIN resets the failure counter for future locks.
+      container.read(lockStateProvider.notifier).unlock();
+      expect(
+        await container.read(biometricUnlockAvailableProvider.future),
+        isTrue,
+      );
+    },
+  );
 }

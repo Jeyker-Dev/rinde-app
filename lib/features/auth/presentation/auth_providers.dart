@@ -1,9 +1,11 @@
 import 'package:ahorra_app/core/network/api_config.dart';
 import 'package:ahorra_app/core/network/dio_client.dart';
+import 'package:ahorra_app/features/auth/data/local_auth_biometric_authenticator.dart';
 import 'package:ahorra_app/features/auth/data/remote_auth_repository.dart';
 import 'package:ahorra_app/features/auth/data/secure_storage_pin_store.dart';
 import 'package:ahorra_app/features/auth/data/secure_storage_token_store.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
+import 'package:ahorra_app/features/auth/domain/biometric_authenticator.dart';
 import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/domain/token_store.dart';
 import 'package:dio/dio.dart';
@@ -18,6 +20,10 @@ final tokenStoreProvider = Provider<TokenStore>((ref) {
 
 final pinStoreProvider = Provider<PinStore>((ref) {
   return SecureStoragePinStore();
+});
+
+final biometricAuthenticatorProvider = Provider<BiometricAuthenticator>((ref) {
+  return LocalAuthBiometricAuthenticator();
 });
 
 final authDioProvider = Provider<Dio>((ref) {

@@ -10,6 +10,37 @@ final autoLockTimeoutProvider = Provider<Duration>(
   (ref) => defaultAutoLockTimeout,
 );
 
+/// Tracks consecutive failed biometric unlock attempts in the current session.
+class BiometricFailuresNotifier extends Notifier<int> {
+  @override
+  int build() {
+    ref.watch(authStateProvider.select((state) => state.value));
+    return 0;
+  }
+
+  void increment() {
+    state = state + 1;
+  }
+
+  void reset() {
+    state = 0;
+  }
+}
+
+final biometricFailuresProvider =
+    NotifierProvider<BiometricFailuresNotifier, int>(
+      BiometricFailuresNotifier.new,
+    );
+
+/// Whether the fingerprint unlock key should be shown on [UnlockScreen].
+final biometricUnlockAvailableProvider = FutureProvider<bool>((ref) async {
+  final failures = ref.watch(biometricFailuresProvider);
+  if (failures >= maxBiometricFailures) {
+    return false;
+  }
+  return ref.watch(biometricAuthenticatorProvider).isAvailable();
+});
+
 /// Holds whether the authenticated session is currently locked behind the local PIN.
 class LockStateNotifier extends AsyncNotifier<bool> {
   DateTime? _backgroundedAt;
@@ -54,9 +85,29 @@ class LockStateNotifier extends AsyncNotifier<bool> {
     }
   }
 
-  /// Marks the session unlocked after a successful PIN verification.
+  /// Attempts biometric authentication, unlocking on success or recording a failure.
+  Future<bool> unlockWithBiometrics() async {
+    final failures = ref.read(biometricFailuresProvider);
+    if (failures >= maxBiometricFailures) {
+      return false;
+    }
+
+    final authenticated = await ref
+        .read(biometricAuthenticatorProvider)
+        .authenticate();
+    if (authenticated) {
+      unlock();
+      return true;
+    }
+
+    ref.read(biometricFailuresProvider.notifier).increment();
+    return false;
+  }
+
+  /// Marks the session unlocked after a successful PIN or biometric verification.
   void unlock() {
     _backgroundedAt = null;
+    ref.read(biometricFailuresProvider.notifier).reset();
     state = const AsyncData(false);
   }
 }
