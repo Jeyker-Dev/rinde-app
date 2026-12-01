@@ -2,7 +2,9 @@ import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/app/app_shell.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
+import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/login_screen.dart';
+import 'package:ahorra_app/features/auth/presentation/unlock_screen.dart';
 import 'package:ahorra_app/features/expenses/domain/expense_rules.dart';
 import 'package:ahorra_app/features/expenses/presentation/add_expense_screen.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
@@ -22,6 +24,7 @@ import 'package:go_router/go_router.dart';
 abstract final class AppRoutes {
   static const splash = '/splash';
   static const login = '/login';
+  static const unlock = '/unlock';
   static const home = '/home';
   static const income = '/income';
   static const shopping = '/shopping';
@@ -38,6 +41,9 @@ class _AuthRefreshNotifier extends ChangeNotifier {
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _AuthRefreshNotifier();
   ref.listen<AsyncValue<AuthStatus>>(authStateProvider, (_, _) {
+    refreshNotifier.notify();
+  });
+  ref.listen<AsyncValue<bool>>(lockStateProvider, (_, _) {
     refreshNotifier.notify();
   });
   ref.onDispose(refreshNotifier.dispose);
@@ -58,7 +64,19 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         return location == AppRoutes.login ? null : AppRoutes.login;
       }
 
-      if (location == AppRoutes.login || location == AppRoutes.splash) {
+      final lockState = ref.read(lockStateProvider);
+      if (lockState.isLoading) {
+        return location == AppRoutes.splash ? null : AppRoutes.splash;
+      }
+
+      final isLocked = lockState.value ?? false;
+      if (isLocked) {
+        return location == AppRoutes.unlock ? null : AppRoutes.unlock;
+      }
+
+      if (location == AppRoutes.login ||
+          location == AppRoutes.splash ||
+          location == AppRoutes.unlock) {
         return AppRoutes.home;
       }
       return null;
@@ -71,6 +89,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.login,
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.unlock,
+        builder: (context, state) => const UnlockScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

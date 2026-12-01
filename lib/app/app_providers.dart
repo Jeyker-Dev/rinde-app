@@ -7,6 +7,7 @@ import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/features/auth/data/auth_session_delegate.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
+import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
 import 'package:ahorra_app/features/expenses/data/drift_expenses_repository.dart';
 import 'package:ahorra_app/features/expenses/data/expense_sync_handlers.dart';
 import 'package:ahorra_app/features/expenses/domain/expense.dart';
@@ -31,6 +32,7 @@ final List<Override> appProviderOverrides = [
     );
   }),
   expensesClockProvider.overrideWith((ref) => ref.watch(clockProvider)),
+  authClockProvider.overrideWith((ref) => ref.watch(clockProvider)),
 ];
 
 /// Local write queue recording offline mutations for [syncEngineProvider].

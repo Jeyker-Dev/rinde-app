@@ -3,6 +3,7 @@ import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
+import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/expenses/domain/expense.dart';
 import 'package:ahorra_app/features/expenses/domain/expense_category.dart';
@@ -139,6 +140,28 @@ class _RouterFakeSyncEngine implements SyncEngine {
   }
 }
 
+class _RouterFakePinStore implements PinStore {
+  _RouterFakePinStore({String? pin}) : _pin = pin;
+
+  String? _pin;
+
+  @override
+  Future<bool> hasPin() async => _pin != null;
+
+  @override
+  Future<void> setPin(String pin) async {
+    _pin = pin;
+  }
+
+  @override
+  Future<bool> verifyPin(String pin) async => _pin != null && pin == _pin;
+
+  @override
+  Future<void> clearPin() async {
+    _pin = null;
+  }
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('es_VE');
@@ -153,6 +176,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(
             _RouterFakeAuthRepository(false),
           ),
+          pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
           ratesRepositoryProvider.overrideWithValue(
             _RouterFakeRatesRepository(),
           ),
@@ -189,6 +213,7 @@ void main() {
             authRepositoryProvider.overrideWithValue(
               _RouterFakeAuthRepository(true),
             ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),
@@ -251,6 +276,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(
             _RouterFakeAuthRepository(true),
           ),
+          pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
           ratesRepositoryProvider.overrideWithValue(
             _RouterFakeRatesRepository(),
           ),
@@ -276,4 +302,52 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Save expense'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
   });
+
+  testWidgets(
+    'authenticated user with a locked session is redirected to /unlock, and unlocked user is not',
+    (tester) async {
+      final pinStore = _RouterFakePinStore(pin: '1234');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(pinStore),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.tap(find.text('1'));
+      await tester.tap(find.text('2'));
+      await tester.tap(find.text('3'));
+      await tester.tap(find.text('4'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
 }

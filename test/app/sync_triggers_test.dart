@@ -9,6 +9,7 @@ import 'package:ahorra_app/core/sync/sync_api.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
+import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/expenses/domain/default_categories.dart';
 import 'package:ahorra_app/features/expenses/domain/expense.dart';
@@ -39,6 +40,20 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {}
+}
+
+class _FakeNoPinStore implements PinStore {
+  @override
+  Future<bool> hasPin() async => false;
+
+  @override
+  Future<void> setPin(String pin) async {}
+
+  @override
+  Future<bool> verifyPin(String pin) async => false;
+
+  @override
+  Future<void> clearPin() async {}
 }
 
 class _FakeRatesRepository implements RatesRepository {
@@ -149,6 +164,7 @@ void main() {
             authRepositoryProvider.overrideWithValue(
               _FakeAuthRepository(authCompleter.future),
             ),
+            pinStoreProvider.overrideWithValue(_FakeNoPinStore()),
             ratesRepositoryProvider.overrideWithValue(_FakeRatesRepository()),
             expensesRepositoryProvider.overrideWithValue(fakeRepo),
             syncEngineProvider.overrideWithValue(fakeEngine),

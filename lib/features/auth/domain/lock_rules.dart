@@ -1,0 +1,17 @@
+/// Default delay before auto-locking after the app moves to the background.
+const Duration defaultAutoLockTimeout = Duration.zero;
+
+/// Returns `true` when [resumedAt] is at least [timeout] after [backgroundedAt].
+bool shouldLockAfterBackground({
+  required DateTime? backgroundedAt,
+  required DateTime resumedAt,
+  required Duration timeout,
+}) {
+  if (backgroundedAt == null) {
+    return false;
+  }
+  if (timeout <= Duration.zero) {
+    return true;
+  }
+  return resumedAt.difference(backgroundedAt) >= timeout;
+}
