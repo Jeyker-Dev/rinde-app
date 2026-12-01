@@ -88,6 +88,12 @@ class AuthStateNotifier extends AsyncNotifier<AuthStatus> {
     ref.read(signedInInteractivelyProvider.notifier).reset();
     state = const AsyncData(AuthStatus.unauthenticated);
   }
+
+  /// Navigates to `/login` without clearing saved tokens or the local PIN (S13).
+  void requestPasswordLogin() {
+    ref.read(signedInInteractivelyProvider.notifier).reset();
+    state = const AsyncData(AuthStatus.unauthenticated);
+  }
 }
 
 final authStateProvider = AsyncNotifierProvider<AuthStateNotifier, AuthStatus>(

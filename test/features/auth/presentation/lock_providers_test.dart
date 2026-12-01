@@ -281,4 +281,37 @@ void main() {
       );
     },
   );
+
+  test(
+    'maxWrongPinAttempts is 5 and five wrong PINs lock out until password login',
+    () async {
+      expect(maxWrongPinAttempts, 5);
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          pinStoreProvider.overrideWithValue(_FakePinStore(hasPin: true)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authStateProvider.future);
+      expect(await container.read(lockStateProvider.future), isTrue);
+
+      for (var i = 0; i < 5; i++) {
+        expect(
+          await container
+              .read(lockStateProvider.notifier)
+              .unlockWithPin('9999'),
+          isFalse,
+        );
+        expect(container.read(wrongPinAttemptsProvider), i + 1);
+      }
+
+      expect(container.read(wrongPinAttemptsProvider), 5);
+      expect(container.read(lockStateProvider).value, isTrue);
+
+      container.read(authStateProvider.notifier).requestPasswordLogin();
+      expect(container.read(wrongPinAttemptsProvider), 0);
+    },
+  );
 }

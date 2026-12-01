@@ -24,6 +24,7 @@ class _RouterFakeAuthRepository implements AuthRepository {
   _RouterFakeAuthRepository(this._hasTokens);
 
   bool _hasTokens;
+  int logoutCalls = 0;
 
   @override
   Future<bool> hasTokens() async => _hasTokens;
@@ -44,6 +45,7 @@ class _RouterFakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {
+    logoutCalls++;
     _hasTokens = false;
   }
 }
@@ -147,6 +149,7 @@ class _RouterFakePinStore implements PinStore {
   _RouterFakePinStore({String? pin}) : _pin = pin;
 
   String? _pin;
+  int clearCalls = 0;
 
   @override
   Future<bool> hasPin() async => _pin != null;
@@ -161,6 +164,7 @@ class _RouterFakePinStore implements PinStore {
 
   @override
   Future<void> clearPin() async {
+    clearCalls++;
     _pin = null;
   }
 }
@@ -481,4 +485,158 @@ void main() {
     expect(find.text('Create a 4-digit PIN'), findsNothing);
     expect(find.text('Welcome back'), findsNothing);
   });
+
+  testWidgets(
+    'startup with tokens and PIN goes to /unlock without clearing PIN, and fallback login keeps PIN',
+    (tester) async {
+      final authRepo = _RouterFakeAuthRepository(true);
+      final pinStore = _RouterFakePinStore(pin: '2580');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(authRepo),
+            pinStoreProvider.overrideWithValue(pinStore),
+            biometricAuthenticatorProvider.overrideWithValue(
+              _RouterFakeBiometricAuthenticator(),
+            ),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsNothing);
+      expect(pinStore.clearCalls, 0);
+      expect(await pinStore.hasPin(), isTrue);
+
+      // Five consecutive wrong PINs hide keypad and require fallback login.
+      for (var attempt = 0; attempt < 5; attempt++) {
+        await tester.tap(find.text('1'));
+        await tester.tap(find.text('2'));
+        await tester.tap(find.text('3'));
+        await tester.tap(find.text('4'));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.text(
+          'Too many attempts. Sign in with your username and password.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1'), findsNothing);
+
+      // Tapping fallback button goes to /login without calling logout or clearing PIN.
+      await tester.tap(
+        find.widgetWithText(TextButton, 'Sign in with username and password'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+      expect(authRepo.logoutCalls, 0);
+      expect(pinStore.clearCalls, 0);
+      expect(await authRepo.hasTokens(), isTrue);
+      expect(await pinStore.hasPin(), isTrue);
+
+      // Logging in again skips create-PIN, goes to Home, and keeps the PIN + resets counter.
+      await tester.enterText(
+        find.byKey(LoginScreen.emailFieldKey),
+        'jeyker@example.com',
+      );
+      await tester.enterText(
+        find.byKey(LoginScreen.passwordFieldKey),
+        'secret',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Create a 4-digit PIN'), findsNothing);
+      expect(await pinStore.verifyPin('2580'), isTrue);
+
+      // Background/resume locks again with counter reset (keypad visible).
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(
+        find.text(
+          'Too many attempts. Sign in with your username and password.',
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'Settings Log out confirms, clears tokens and PIN, and navigates to /login',
+    (tester) async {
+      final authRepo = _RouterFakeAuthRepository(true);
+      final pinStore = _RouterFakePinStore(pin: '2580');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(authRepo),
+            pinStoreProvider.overrideWithValue(pinStore),
+            biometricAuthenticatorProvider.overrideWithValue(
+              _RouterFakeBiometricAuthenticator(),
+            ),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Unlock first.
+      await tester.tap(find.text('2'));
+      await tester.tap(find.text('5'));
+      await tester.tap(find.text('8'));
+      await tester.tap(find.text('0'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Log out?'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Log out'));
+      await tester.pumpAndSettle();
+
+      expect(authRepo.logoutCalls, 1);
+      expect(await authRepo.hasTokens(), isFalse);
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    },
+  );
 }

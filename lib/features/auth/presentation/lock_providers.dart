@@ -32,6 +32,29 @@ final biometricFailuresProvider =
       BiometricFailuresNotifier.new,
     );
 
+/// Tracks consecutive wrong PIN attempts in memory for the active lock session (S15).
+class WrongPinAttemptsNotifier extends Notifier<int> {
+  @override
+  int build() {
+    ref.watch(authStateProvider.select((state) => state.value));
+    ref.watch(signedInInteractivelyProvider);
+    return 0;
+  }
+
+  void increment() {
+    state = state + 1;
+  }
+
+  void reset() {
+    state = 0;
+  }
+}
+
+final wrongPinAttemptsProvider =
+    NotifierProvider<WrongPinAttemptsNotifier, int>(
+      WrongPinAttemptsNotifier.new,
+    );
+
 /// Whether the fingerprint unlock key should be shown on [UnlockScreen].
 final biometricUnlockAvailableProvider = FutureProvider<bool>((ref) async {
   final failures = ref.watch(biometricFailuresProvider);
@@ -141,6 +164,22 @@ class LockStateNotifier extends AsyncNotifier<bool> {
     }
   }
 
+  /// Verifies [pin] against [PinStore], unlocking on match or counting a failure.
+  Future<bool> unlockWithPin(String pin) async {
+    if (ref.read(wrongPinAttemptsProvider) >= maxWrongPinAttempts) {
+      return false;
+    }
+
+    final isMatch = await ref.read(pinStoreProvider).verifyPin(pin);
+    if (isMatch) {
+      unlock();
+      return true;
+    }
+
+    ref.read(wrongPinAttemptsProvider.notifier).increment();
+    return false;
+  }
+
   /// Attempts biometric authentication, unlocking on success or recording a failure.
   Future<bool> unlockWithBiometrics() async {
     final failures = ref.read(biometricFailuresProvider);
@@ -164,6 +203,7 @@ class LockStateNotifier extends AsyncNotifier<bool> {
   void unlock() {
     _backgroundedAt = null;
     ref.read(biometricFailuresProvider.notifier).reset();
+    ref.read(wrongPinAttemptsProvider.notifier).reset();
     state = const AsyncData(false);
   }
 }

@@ -258,6 +258,7 @@ class _SettingsContainer extends ConsumerWidget {
     return SettingsScreen(
       hasPin: hasPin,
       onConfigurePin: () => context.push(AppRoutes.createPin),
+      onLogOut: () => ref.read(authStateProvider.notifier).signOut(),
     );
   }
 }

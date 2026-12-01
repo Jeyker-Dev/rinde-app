@@ -270,7 +270,7 @@ void main() {
   });
 
   testWidgets(
-    'Sign in with username and password calls logout and navigates to /login',
+    'Sign in with username and password goes to /login without calling logout or clearing PIN',
     (tester) async {
       final pinStore = _FakePinStore(expectedPin: '2580');
       final authRepo = _FakeAuthRepository(pinStore);
@@ -285,10 +285,47 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(authRepo.logoutCalls, 1);
-      expect(pinStore.clearCalls, 1);
-      expect(await pinStore.hasPin(), isFalse);
+      expect(authRepo.logoutCalls, 0);
+      expect(pinStore.clearCalls, 0);
+      expect(await pinStore.hasPin(), isTrue);
       expect(find.text('Login target'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'five consecutive wrong PINs show limit message and hide keypad without clearing PIN',
+    (tester) async {
+      final pinStore = _FakePinStore(expectedPin: '2580');
+      final authRepo = _FakeAuthRepository(pinStore);
+
+      await tester.pumpWidget(
+        _buildRouterTestApp(pinStore: pinStore, authRepository: authRepo),
+      );
+      await tester.pumpAndSettle();
+
+      for (var attempt = 0; attempt < 5; attempt++) {
+        await tester.tap(find.text('1'));
+        await tester.tap(find.text('2'));
+        await tester.tap(find.text('3'));
+        await tester.tap(find.text('4'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        find.text(
+          'Too many attempts. Sign in with your username and password.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1'), findsNothing);
+      expect(find.byKey(UnlockScreen.backspaceKey), findsNothing);
+      expect(find.bySemanticsLabel('0 of 4 digits entered'), findsNothing);
+      expect(
+        find.widgetWithText(TextButton, 'Sign in with username and password'),
+        findsOneWidget,
+      );
+      expect(pinStore.clearCalls, 0);
+      expect(await pinStore.hasPin(), isTrue);
     },
   );
 
@@ -445,6 +482,62 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Home target'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'locked out state renders at 360 dp with 2.0 text scale without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pinStore = _FakePinStore(expectedPin: '2580');
+      final authRepo = _FakeAuthRepository(pinStore);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 640),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: ProviderScope(
+            overrides: [
+              pinStoreProvider.overrideWithValue(pinStore),
+              authRepositoryProvider.overrideWithValue(authRepo),
+              biometricAuthenticatorProvider.overrideWithValue(
+                _FakeBiometricAuthenticator(available: false),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AhorraTheme.light(),
+              home: const UnlockScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var attempt = 0; attempt < 5; attempt++) {
+        await tester.tap(find.text('1'));
+        await tester.tap(find.text('2'));
+        await tester.tap(find.text('3'));
+        await tester.tap(find.text('4'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text(
+          'Too many attempts. Sign in with your username and password.',
+        ),
+        findsOneWidget,
+      );
+      final fallbackSize = tester.getSize(
+        find.widgetWithText(TextButton, 'Sign in with username and password'),
+      );
+      expect(fallbackSize.height, greaterThanOrEqualTo(48));
     },
   );
 }

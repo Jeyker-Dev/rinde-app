@@ -34,6 +34,8 @@ class _FakePinStore implements PinStore {
 }
 
 class _FakeAuthRepository implements AuthRepository {
+  int logoutCalls = 0;
+
   @override
   Future<bool> hasTokens() async => true;
 
@@ -42,16 +44,26 @@ class _FakeAuthRepository implements AuthRepository {
       throw UnimplementedError();
 
   @override
-  Future<void> logout() async {}
+  Future<void> logout() async {
+    logoutCalls++;
+  }
 }
 
-Widget _buildSettingsRouterApp(_FakePinStore pinStore) {
+Widget _buildSettingsRouterApp(
+  _FakePinStore pinStore, {
+  _FakeAuthRepository? authRepository,
+}) {
+  final authRepo = authRepository ?? _FakeAuthRepository();
   final router = GoRouter(
     initialLocation: '/settings',
     routes: [
       GoRoute(
         path: '/home',
         builder: (context, state) => const Scaffold(body: Text('Home target')),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const Scaffold(body: Text('Login target')),
       ),
       GoRoute(
         path: '/settings',
@@ -61,6 +73,12 @@ Widget _buildSettingsRouterApp(_FakePinStore pinStore) {
             return SettingsScreen(
               hasPin: hasPin,
               onConfigurePin: () => context.push('/create-pin'),
+              onLogOut: () async {
+                await ref.read(authStateProvider.notifier).signOut();
+                if (context.mounted) {
+                  context.go('/login');
+                }
+              },
             );
           },
         ),
@@ -76,7 +94,7 @@ Widget _buildSettingsRouterApp(_FakePinStore pinStore) {
   return ProviderScope(
     overrides: [
       pinStoreProvider.overrideWithValue(pinStore),
-      authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+      authRepositoryProvider.overrideWithValue(authRepo),
     ],
     child: MaterialApp.router(theme: AhorraTheme.light(), routerConfig: router),
   );
@@ -150,7 +168,11 @@ void main() {
         ),
         child: MaterialApp(
           theme: AhorraTheme.light(),
-          home: SettingsScreen(hasPin: true, onConfigurePin: () {}),
+          home: SettingsScreen(
+            hasPin: true,
+            onConfigurePin: () {},
+            onLogOut: () {},
+          ),
         ),
       ),
     );
@@ -158,7 +180,45 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Change PIN'), findsOneWidget);
-    final tileSize = tester.getSize(find.byType(ListTile));
-    expect(tileSize.height, greaterThanOrEqualTo(48));
+    expect(find.text('Log out'), findsOneWidget);
+    for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
+      final size = tester.getSize(find.byWidget(tile));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
   });
+
+  testWidgets(
+    'Log out row confirms, Cancel does nothing, Log out calls logout once',
+    (tester) async {
+      final pinStore = _FakePinStore('1111');
+      final authRepo = _FakeAuthRepository();
+      await tester.pumpWidget(
+        _buildSettingsRouterApp(pinStore, authRepository: authRepo),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log out?'), findsOneWidget);
+      expect(
+        find.text('This removes your saved session and PIN.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(authRepo.logoutCalls, 0);
+      expect(find.text('Settings'), findsOneWidget);
+
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Log out'));
+      await tester.pumpAndSettle();
+
+      expect(authRepo.logoutCalls, 1);
+      expect(find.text('Login target'), findsOneWidget);
+    },
+  );
 }
