@@ -11,7 +11,11 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **S5** Supuesto (a confirmar): el PIN se guarda con hash y sal en almacenamiento seguro; nunca en texto plano ni en Drift.
 - **S6** Supuesto (a confirmar): la app se bloquea al volver de segundo plano después de un tiempo configurable; por defecto, inmediato.
 - **S7** Supuesto (a confirmar): la huella usa `local_auth`, que es una dependencia nueva. Requiere aprobación antes de agregarla.
-- **S8** Supuesto (a confirmar): si falla la huella tres veces o se olvida el PIN, la salida es el login con usuario y contraseña; el PIN se borra al cerrar sesión.
+- **S8** Supuesto (aprobado el 2026-11-30, reemplazado por S12 a S15 en L11): el PIN se borraba al cerrar sesión. Ya no aplica.
+- **S12** Decisión del usuario (2026-12-01, L11, opción A): si hay sesión guardada y PIN, al abrir la app se pide el PIN y no el correo. Los tokens se mantienen mientras no se cierre sesión.
+- **S13** Decisión (opción A): el botón "Ingresar con usuario y contraseña" de la pantalla de desbloqueo lleva al login sin borrar el PIN ni los tokens. Tras un login correcto, el PIN existente se conserva.
+- **S14** Decisión (opción A, interpretada como se propuso): "Cerrar sesión" en Configuración borra tokens y PIN. Es la única salida que borra el PIN.
+- **S15** Confirmado por el usuario (2026-12-01, L12): tras 5 PIN incorrectos seguidos, la app pide correo y contraseña en lugar del PIN, sin borrar el PIN guardado.
 - **S9** Requisito del usuario (2026-12-01, L8): "la verdad creo que lo mejor es ambas, si el usuario no quiere crear el pin entonces que este la opcion tambien". Tras el primer login exitoso se pide crear el PIN de 4 dígitos, con la opción de omitirlo. Si lo omite, la app no se bloquea.
 - **S11** Corrección (2026-12-01, L10): desde Configuración, la pantalla de crear o cambiar PIN no muestra "Skip for now" y tiene un botón de volver que regresa a Configuración. Solo el paso posterior al login ofrece omitir.
 - **S10** Requisito del usuario (2026-12-01, L8): la misma opción de crear el PIN existe en una pantalla de configuración, para quien lo omitió antes. Mientras no haya PIN, esa opción aparece como "Crear PIN"; con PIN, aparece como "Cambiar PIN".
@@ -25,6 +29,7 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 | T3 | S7 | Antigravity | hecha, revisada por Claude (analyze y tests en verde; build de Android sin verificar) | `015c651` |
 | T4 | S9, S10 | Antigravity | hecha, revisada por Claude (analyze y tests en verde); corrección pendiente | `20b8d69` |
 | T5 | S11 | Antigravity | prompt entregado (`odd/prompts/T5-settings-pin-back.md`) | — |
+| T6 | S12, S13, S14, S15 | Antigravity | prompt entregado (`odd/prompts/T6-pin-session-login.md`) | — |
 | T4 | S8 | pendiente | pendiente | — |
 
 ## Log
@@ -35,6 +40,8 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **L4** (2026-11-30) Dependencia `cryptography` ^2.9.0 aprobada por el usuario; entró en el commit de T1 (`fa8d7cf`) y no en un commit aparte. Revisión de T1: analyze sin issues y 130 tests en verde, corridos por Claude. PBKDF2-HMAC-SHA256, 100.000 iteraciones, sal aleatoria de 16 bytes y comparación en tiempo constante. El PIN se guarda en almacenamiento seguro dentro de `features/auth/`, por decisión de Antigravity, que no contradice `AGENTS.md`. La tarea #89 de FunWork la creó Antigravity; no la pude verificar desde esta sesión.
 - **L5** (2026-11-30) Revisión de T2 (`34b5c8a`): analyze sin issues y 142 tests en verde, corridos por Claude. Bloqueo tras segundo plano con timeout por defecto cero, redirección a `/unlock` y salida al login. La huella queda para T3 porque `local_auth` aún no está en `pubspec.yaml`. Antigravity también creó la tarea #90 de FunWork, sin verificar desde aquí.
 - **L8** (2026-12-01) Hallazgo: en el teléfono no hay ninguna pantalla para crear el PIN. T1 a T3 no especificaron la creación del PIN, así que no existe. Usuario: "la verdad creo que lo mejor es ambas, si el usuario no quiere crear el pin entonces que este la opcion tambien". Se agregan S9 y S10 y la tarea T4.
+- **L12** (2026-12-01) Usuario: "sí, confirmo S14 y S15". Ambos quedan confirmados.
+- **L11** (2026-12-01) Usuario: "pense que el pin iba a ser otra opcion para no iniciar sesion siempre sino simplemente usar el pin en lugar de iniciar con el correo". Se analizaron tres opciones; el usuario eligió "opción A": el PIN desbloquea la sesión guardada. Supersede S8 y agrega S12 a S15. Pendiente de confirmar: S15 (5 intentos) y que el logout de Configuración borre también el PIN (S14).
 - **L10** (2026-12-01) Prueba en el teléfono con el APK de T4. (a) El PIN aparece otra vez después de iniciar sesión aunque ya exista: el logout borra el PIN (T1, supuesto S8 aprobado), así que el flujo es el esperado si hubo logout antes; falta confirmar con el usuario si quería que el PIN sobreviva al logout. (b) Desde Configuración, "Create PIN" muestra "Skip for now"; es un error de T4 corregido en S11 y en la tarea T5.
 - **L9** (2026-12-01) Revisión de T4 (`20b8d69`): analyze sin issues y 164 tests en verde, corridos por Claude. Crear PIN después del primer login con "Skip for now", y la opción "Create PIN" / "Change PIN" en `/settings`, enlazada desde un botón en Home. Pendiente: reconstruir el APK y probar el flujo completo en el teléfono.
 - **L7** (2026-12-01) Build de Android verificado por Claude: `flutter build apk --debug` terminó con exit 0 y generó `build/app/outputs/flutter-apk/app-debug.apk` (166 MB). Sigue pendiente la prueba de la huella en un dispositivo real.
