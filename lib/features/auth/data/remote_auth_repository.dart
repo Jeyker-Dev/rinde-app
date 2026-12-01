@@ -5,6 +5,7 @@ import 'package:ahorra_app/features/auth/data/token_response_dto.dart';
 import 'package:ahorra_app/features/auth/domain/auth_errors.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
+import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/domain/token_store.dart';
 import 'package:dio/dio.dart';
 
@@ -13,11 +14,14 @@ class RemoteAuthRepository implements AuthRepository {
   RemoteAuthRepository({
     required Dio dio,
     required TokenStore tokenStore,
-  })  : _dio = dio,
-        _tokenStore = tokenStore;
+    PinStore? pinStore,
+  }) : _dio = dio,
+       _tokenStore = tokenStore,
+       _pinStore = pinStore;
 
   final Dio _dio;
   final TokenStore _tokenStore;
+  final PinStore? _pinStore;
 
   @override
   Future<bool> hasTokens() async {
@@ -33,10 +37,7 @@ class RemoteAuthRepository implements AuthRepository {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         '/auth/token',
-        data: {
-          'username': email,
-          'password': password,
-        },
+        data: {'username': email, 'password': password},
         options: Options(contentType: Headers.formUrlEncodedContentType),
       );
       final tokens = parseTokenResponse(response.data ?? const {});
@@ -89,9 +90,10 @@ class RemoteAuthRepository implements AuthRepository {
         );
       }
     } on DioException {
-      // Logout is best-effort remotely; local tokens are always cleared.
+      // Logout is best-effort remotely; local tokens and PIN are always cleared.
     } finally {
       await _tokenStore.clear();
+      await _pinStore?.clearPin();
     }
   }
 

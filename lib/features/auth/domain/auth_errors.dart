@@ -14,3 +14,8 @@ final class AuthNetworkException extends BusinessRuleException {
 final class SessionExpiredException extends BusinessRuleException {
   const SessionExpiredException() : super('Session expired. Sign in again.');
 }
+
+/// Thrown when a local unlock PIN is not exactly 4 ASCII digits.
+final class InvalidPinFormatException extends BusinessRuleException {
+  const InvalidPinFormatException() : super('PIN must be 4 digits.');
+}
