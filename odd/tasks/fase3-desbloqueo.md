@@ -12,6 +12,8 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **S6** Supuesto (a confirmar): la app se bloquea al volver de segundo plano después de un tiempo configurable; por defecto, inmediato.
 - **S7** Supuesto (a confirmar): la huella usa `local_auth`, que es una dependencia nueva. Requiere aprobación antes de agregarla.
 - **S8** Supuesto (a confirmar): si falla la huella tres veces o se olvida el PIN, la salida es el login con usuario y contraseña; el PIN se borra al cerrar sesión.
+- **S9** Requisito del usuario (2026-12-01, L8): "la verdad creo que lo mejor es ambas, si el usuario no quiere crear el pin entonces que este la opcion tambien". Tras el primer login exitoso se pide crear el PIN de 4 dígitos, con la opción de omitirlo. Si lo omite, la app no se bloquea.
+- **S10** Requisito del usuario (2026-12-01, L8): la misma opción de crear el PIN existe en una pantalla de configuración, para quien lo omitió antes. Mientras no haya PIN, esa opción aparece como "Crear PIN"; con PIN, aparece como "Cambiar PIN".
 
 ## Tasks
 
@@ -20,6 +22,7 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 | T1 | S4, S5 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `fa8d7cf` |
 | T2 | S1, S2, S5, S6 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `34b5c8a` |
 | T3 | S7 | Antigravity | hecha, revisada por Claude (analyze y tests en verde; build de Android sin verificar) | `015c651` |
+| T4 | S9, S10 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `20b8d69` |
 | T4 | S8 | pendiente | pendiente | — |
 
 ## Log
@@ -29,5 +32,7 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **L3** (2026-11-30) Usuario: "Sí, apruebo". Quedan aprobados S5 a S8, incluida la dependencia `local_auth` (S7). T1 pasa a Antigravity con prompt en `odd/prompts/T1-pin-storage.md`.
 - **L4** (2026-11-30) Dependencia `cryptography` ^2.9.0 aprobada por el usuario; entró en el commit de T1 (`fa8d7cf`) y no en un commit aparte. Revisión de T1: analyze sin issues y 130 tests en verde, corridos por Claude. PBKDF2-HMAC-SHA256, 100.000 iteraciones, sal aleatoria de 16 bytes y comparación en tiempo constante. El PIN se guarda en almacenamiento seguro dentro de `features/auth/`, por decisión de Antigravity, que no contradice `AGENTS.md`. La tarea #89 de FunWork la creó Antigravity; no la pude verificar desde esta sesión.
 - **L5** (2026-11-30) Revisión de T2 (`34b5c8a`): analyze sin issues y 142 tests en verde, corridos por Claude. Bloqueo tras segundo plano con timeout por defecto cero, redirección a `/unlock` y salida al login. La huella queda para T3 porque `local_auth` aún no está en `pubspec.yaml`. Antigravity también creó la tarea #90 de FunWork, sin verificar desde aquí.
+- **L8** (2026-12-01) Hallazgo: en el teléfono no hay ninguna pantalla para crear el PIN. T1 a T3 no especificaron la creación del PIN, así que no existe. Usuario: "la verdad creo que lo mejor es ambas, si el usuario no quiere crear el pin entonces que este la opcion tambien". Se agregan S9 y S10 y la tarea T4.
+- **L9** (2026-12-01) Revisión de T4 (`20b8d69`): analyze sin issues y 164 tests en verde, corridos por Claude. Crear PIN después del primer login con "Skip for now", y la opción "Create PIN" / "Change PIN" en `/settings`, enlazada desde un botón en Home. Pendiente: reconstruir el APK y probar el flujo completo en el teléfono.
 - **L7** (2026-12-01) Build de Android verificado por Claude: `flutter build apk --debug` terminó con exit 0 y generó `build/app/outputs/flutter-apk/app-debug.apk` (166 MB). Sigue pendiente la prueba de la huella en un dispositivo real.
 - **L6** (2026-11-30) Revisión de T3 (`015c651`): analyze sin issues y 154 tests en verde, corridos por Claude. `local_auth` ^3.0.2 aprobado; `MainActivity` pasa a `FlutterFragmentActivity` y se agrega `USE_BIOMETRIC`. El test de arquitectura se reformateó y agrega tres prefijos prohibidos en `domain/`; no se debilitó ninguna regla. Pendiente: el build de Android no se verificó (Antigravity reportó un bloqueo de `assembleDebug`, probablemente licencias del SDK sin aceptar) y la huella no se probó en hardware real. Hay que correr `flutter doctor --android-licenses` y `flutter build apk --debug` antes de cerrar la fase.
