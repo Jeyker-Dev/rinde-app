@@ -19,7 +19,7 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 |---|---|---|---|---|
 | T1 | S4, S5 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `fa8d7cf` |
 | T2 | S1, S2, S5, S6 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `34b5c8a` |
-| T3 | S7 | Antigravity | prompt entregado (`odd/prompts/T3-fingerprint-unlock.md`) | — |
+| T3 | S7 | Antigravity | hecha, revisada por Claude (analyze y tests en verde; build de Android sin verificar) | `015c651` |
 | T4 | S8 | pendiente | pendiente | — |
 
 ## Log
@@ -29,3 +29,4 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **L3** (2026-11-30) Usuario: "Sí, apruebo". Quedan aprobados S5 a S8, incluida la dependencia `local_auth` (S7). T1 pasa a Antigravity con prompt en `odd/prompts/T1-pin-storage.md`.
 - **L4** (2026-11-30) Dependencia `cryptography` ^2.9.0 aprobada por el usuario; entró en el commit de T1 (`fa8d7cf`) y no en un commit aparte. Revisión de T1: analyze sin issues y 130 tests en verde, corridos por Claude. PBKDF2-HMAC-SHA256, 100.000 iteraciones, sal aleatoria de 16 bytes y comparación en tiempo constante. El PIN se guarda en almacenamiento seguro dentro de `features/auth/`, por decisión de Antigravity, que no contradice `AGENTS.md`. La tarea #89 de FunWork la creó Antigravity; no la pude verificar desde esta sesión.
 - **L5** (2026-11-30) Revisión de T2 (`34b5c8a`): analyze sin issues y 142 tests en verde, corridos por Claude. Bloqueo tras segundo plano con timeout por defecto cero, redirección a `/unlock` y salida al login. La huella queda para T3 porque `local_auth` aún no está en `pubspec.yaml`. Antigravity también creó la tarea #90 de FunWork, sin verificar desde aquí.
+- **L6** (2026-11-30) Revisión de T3 (`015c651`): analyze sin issues y 154 tests en verde, corridos por Claude. `local_auth` ^3.0.2 aprobado; `MainActivity` pasa a `FlutterFragmentActivity` y se agrega `USE_BIOMETRIC`. El test de arquitectura se reformateó y agrega tres prefijos prohibidos en `domain/`; no se debilitó ninguna regla. Pendiente: el build de Android no se verificó (Antigravity reportó un bloqueo de `assembleDebug`, probablemente licencias del SDK sin aceptar) y la huella no se probó en hardware real. Hay que correr `flutter doctor --android-licenses` y `flutter build apk --debug` antes de cerrar la fase.
