@@ -3,8 +3,6 @@ import 'package:ahorra_app/core/ui/rate_chip.dart';
 import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
 import 'package:flutter/material.dart';
 
-enum _HomeMenuAction { signOut }
-
 /// Snapshot of exchange-rate display values rendered by [HomeScreen].
 class HomeRatesSummary {
   const HomeRatesSummary({
@@ -22,7 +20,7 @@ class HomeRatesSummary {
   final bool isOfflineFallback;
 }
 
-/// Home tab showing the latest exchange rates and account menu.
+/// Home tab showing the latest exchange rates.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -30,14 +28,12 @@ class HomeScreen extends StatelessWidget {
     required this.onOpenRates,
     required this.onOpenSettings,
     required this.onRefreshRates,
-    required this.onSignOut,
   });
 
   final HomeRatesSummary rates;
   final VoidCallback onOpenRates;
   final VoidCallback onOpenSettings;
   final Future<void> Function() onRefreshRates;
-  final VoidCallback onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -50,20 +46,6 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Settings',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             icon: const Icon(Icons.settings_outlined),
-          ),
-          PopupMenuButton<_HomeMenuAction>(
-            tooltip: 'Account menu',
-            onSelected: (action) {
-              if (action == _HomeMenuAction.signOut) {
-                onSignOut();
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem<_HomeMenuAction>(
-                value: _HomeMenuAction.signOut,
-                child: Text('Sign out'),
-              ),
-            ],
           ),
         ],
       ),

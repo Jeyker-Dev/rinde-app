@@ -214,7 +214,6 @@ class _HomeContainer extends ConsumerWidget {
       onOpenSettings: () => context.push(AppRoutes.settings),
       onRefreshRates: () =>
           ref.read(ratesRefreshControllerProvider.notifier).refresh(),
-      onSignOut: () => ref.read(authStateProvider.notifier).signOut(),
     );
   }
 }

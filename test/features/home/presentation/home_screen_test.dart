@@ -5,11 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-    'HomeScreen displays RateChip, stale warning banner, and triggers callbacks',
+    'HomeScreen displays RateChip, stale warning banner, triggers callbacks, and hides account menu',
     (tester) async {
       var openRatesCalled = false;
       var openSettingsCalled = false;
-      var signOutCalled = false;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -25,7 +24,6 @@ void main() {
             onOpenRates: () => openRatesCalled = true,
             onOpenSettings: () => openSettingsCalled = true,
             onRefreshRates: () async {},
-            onSignOut: () => signOutCalled = true,
           ),
         ),
       );
@@ -38,6 +36,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Outdated rate · last: 14 h ago'), findsOneWidget);
+      expect(find.byTooltip('Account menu'), findsNothing);
+      expect(find.text('Sign out'), findsNothing);
+      expect(
+        find.byWidgetPredicate((widget) => widget is PopupMenuButton),
+        findsNothing,
+      );
 
       await tester.tap(
         find.bySemanticsLabel(
@@ -48,13 +52,6 @@ void main() {
 
       await tester.tap(find.byTooltip('Settings'));
       expect(openSettingsCalled, isTrue);
-
-      await tester.tap(find.byTooltip('Account menu'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign out'));
-      await tester.pumpAndSettle();
-
-      expect(signOutCalled, isTrue);
     },
   );
 }
