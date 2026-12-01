@@ -17,8 +17,8 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 
 | ID | Specs | Ruta | Estado | Commit |
 |---|---|---|---|---|
-| T1 | S4, S5 | Antigravity | prompt entregado (`odd/prompts/T1-pin-storage.md`) | — |
-| T2 | S1, S2, S5, S6 | pendiente | pendiente | — |
+| T1 | S4, S5 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `fa8d7cf` |
+| T2 | S1, S2, S5, S6 | Antigravity | prompt entregado (`odd/prompts/T2-unlock-screen.md`) | — |
 | T3 | S7 | pendiente (requiere aprobación de la dependencia) | pendiente | — |
 | T4 | S8 | pendiente | pendiente | — |
 
@@ -27,3 +27,4 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **L1** (2026-11-30) Pedido: "pasemos a armar la siguiente fase entonces" y "sí, confirmo el orden y la división en tres". Fase 3 en tres entregables; este es el primero: desbloqueo, después metas y después compras.
 - **L2** Supuestos S5 a S8 pendientes de confirmar por el usuario antes de implementar.
 - **L3** (2026-11-30) Usuario: "Sí, apruebo". Quedan aprobados S5 a S8, incluida la dependencia `local_auth` (S7). T1 pasa a Antigravity con prompt en `odd/prompts/T1-pin-storage.md`.
+- **L4** (2026-11-30) Dependencia `cryptography` ^2.9.0 aprobada por el usuario; entró en el commit de T1 (`fa8d7cf`) y no en un commit aparte. Revisión de T1: analyze sin issues y 130 tests en verde, corridos por Claude. PBKDF2-HMAC-SHA256, 100.000 iteraciones, sal aleatoria de 16 bytes y comparación en tiempo constante. El PIN se guarda en almacenamiento seguro dentro de `features/auth/`, por decisión de Antigravity, que no contradice `AGENTS.md`. La tarea #89 de FunWork la creó Antigravity; no la pude verificar desde esta sesión.
