@@ -6,9 +6,11 @@ import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
 import 'package:ahorra_app/features/auth/domain/biometric_authenticator.dart';
 import 'package:ahorra_app/features/auth/domain/pin_store.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
+import 'package:ahorra_app/features/auth/presentation/login_screen.dart';
 import 'package:ahorra_app/features/expenses/domain/expense.dart';
 import 'package:ahorra_app/features/expenses/domain/expense_category.dart';
 import 'package:ahorra_app/features/expenses/domain/expenses_repository.dart';
+import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rates_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -227,6 +229,9 @@ void main() {
               _RouterFakeRatesRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(expensesRepository),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
             syncEngineProvider.overrideWithValue(syncEngine),
             clockProvider.overrideWithValue(
               () => DateTime.utc(2026, 11, 25, 17, 0),
@@ -332,6 +337,9 @@ void main() {
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
             ),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
             syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
             clockProvider.overrideWithValue(
               () => DateTime.utc(2026, 11, 25, 17, 0),
@@ -362,4 +370,115 @@ void main() {
       expect(find.byType(NavigationBar), findsNothing);
     },
   );
+
+  testWidgets(
+    'after login with no PIN redirects to /create-pin once; Skip goes to Home and stays unlocked',
+    (tester) async {
+      final pinStore = _RouterFakePinStore();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(false),
+            ),
+            pinStoreProvider.overrideWithValue(pinStore),
+            biometricAuthenticatorProvider.overrideWithValue(
+              _RouterFakeBiometricAuthenticator(),
+            ),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(LoginScreen.emailFieldKey),
+        'jeyker@example.com',
+      );
+      await tester.enterText(
+        find.byKey(LoginScreen.passwordFieldKey),
+        'secret',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Create a 4-digit PIN'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Skip for now'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Create a 4-digit PIN'), findsNothing);
+
+      await tester.tap(find.text('Expenses'));
+      await tester.pumpAndSettle();
+      expect(find.text('No expenses in November 2026'), findsOneWidget);
+
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create a 4-digit PIN'), findsNothing);
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Create PIN'), findsOneWidget);
+    },
+  );
+
+  testWidgets('after login with an existing PIN goes directly to Home', (
+    tester,
+  ) async {
+    final pinStore = _RouterFakePinStore(pin: '2580');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(
+            _RouterFakeAuthRepository(false),
+          ),
+          pinStoreProvider.overrideWithValue(pinStore),
+          biometricAuthenticatorProvider.overrideWithValue(
+            _RouterFakeBiometricAuthenticator(),
+          ),
+          ratesRepositoryProvider.overrideWithValue(
+            _RouterFakeRatesRepository(),
+          ),
+          expensesRepositoryProvider.overrideWithValue(
+            _RouterFakeExpensesRepository(),
+          ),
+          syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+          clockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 11, 25, 17, 0),
+          ),
+        ],
+        child: const AhorraApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(LoginScreen.emailFieldKey),
+      'jeyker@example.com',
+    );
+    await tester.enterText(find.byKey(LoginScreen.passwordFieldKey), 'secret');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Create a 4-digit PIN'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
+  });
 }

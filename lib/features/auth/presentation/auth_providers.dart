@@ -43,6 +43,25 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return ref.watch(remoteAuthRepositoryProvider);
 });
 
+/// Tracks whether the current authenticated session came from an active sign-in.
+class SignedInInteractivelyNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markSignedIn() {
+    state = true;
+  }
+
+  void reset() {
+    state = false;
+  }
+}
+
+final signedInInteractivelyProvider =
+    NotifierProvider<SignedInInteractivelyNotifier, bool>(
+      SignedInInteractivelyNotifier.new,
+    );
+
 /// Holds the current [AuthStatus] and drives router redirects.
 class AuthStateNotifier extends AsyncNotifier<AuthStatus> {
   @override
@@ -55,15 +74,18 @@ class AuthStateNotifier extends AsyncNotifier<AuthStatus> {
     await ref
         .read(authRepositoryProvider)
         .login(email: email, password: password);
+    ref.read(signedInInteractivelyProvider.notifier).markSignedIn();
     state = const AsyncData(AuthStatus.authenticated);
   }
 
   Future<void> signOut() async {
     await ref.read(authRepositoryProvider).logout();
+    ref.read(signedInInteractivelyProvider.notifier).reset();
     state = const AsyncData(AuthStatus.unauthenticated);
   }
 
   void markUnauthenticated() {
+    ref.read(signedInInteractivelyProvider.notifier).reset();
     state = const AsyncData(AuthStatus.unauthenticated);
   }
 }

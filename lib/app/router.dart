@@ -2,6 +2,7 @@ import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/app/app_shell.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
+import 'package:ahorra_app/features/auth/presentation/create_pin_screen.dart';
 import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/login_screen.dart';
 import 'package:ahorra_app/features/auth/presentation/unlock_screen.dart';
@@ -16,6 +17,7 @@ import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rate_calculations.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_screen.dart';
+import 'package:ahorra_app/features/settings/presentation/settings_screen.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +27,7 @@ abstract final class AppRoutes {
   static const splash = '/splash';
   static const login = '/login';
   static const unlock = '/unlock';
+  static const createPin = '/create-pin';
   static const home = '/home';
   static const income = '/income';
   static const shopping = '/shopping';
@@ -32,6 +35,7 @@ abstract final class AppRoutes {
   static const addExpense = '/expenses/add';
   static const goals = '/goals';
   static const rates = '/rates';
+  static const settings = '/settings';
 }
 
 class _AuthRefreshNotifier extends ChangeNotifier {
@@ -44,6 +48,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     refreshNotifier.notify();
   });
   ref.listen<AsyncValue<bool>>(lockStateProvider, (_, _) {
+    refreshNotifier.notify();
+  });
+  ref.listen<AsyncValue<bool>>(createPinPromptProvider, (_, _) {
     refreshNotifier.notify();
   });
   ref.onDispose(refreshNotifier.dispose);
@@ -74,6 +81,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         return location == AppRoutes.unlock ? null : AppRoutes.unlock;
       }
 
+      final createPinPrompt = ref.read(createPinPromptProvider);
+      if (createPinPrompt.isLoading) {
+        return location == AppRoutes.splash ? null : AppRoutes.splash;
+      }
+
+      final needsCreatePin = createPinPrompt.value ?? false;
+      if (needsCreatePin) {
+        return location == AppRoutes.createPin ? null : AppRoutes.createPin;
+      }
+
       if (location == AppRoutes.login ||
           location == AppRoutes.splash ||
           location == AppRoutes.unlock) {
@@ -93,6 +110,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.unlock,
         builder: (context, state) => const UnlockScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.createPin,
+        builder: (context, state) =>
+            CreatePinScreen(onFinished: () => context.go(AppRoutes.home)),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -149,6 +171,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.rates,
         builder: (context, state) => const RatesScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.settings,
+        builder: (context, state) => const _SettingsContainer(),
+      ),
     ],
   );
 
@@ -185,6 +211,7 @@ class _HomeContainer extends ConsumerWidget {
         isOfflineFallback: refreshState.isOfflineFallback,
       ),
       onOpenRates: () => context.push(AppRoutes.rates),
+      onOpenSettings: () => context.push(AppRoutes.settings),
       onRefreshRates: () =>
           ref.read(ratesRefreshControllerProvider.notifier).refresh(),
       onSignOut: () => ref.read(authStateProvider.notifier).signOut(),
@@ -217,6 +244,20 @@ class _ExpensesContainer extends ConsumerWidget {
       onOpenRates: () => context.push(AppRoutes.rates),
       onAddExpense: () => context.push(AppRoutes.addExpense),
       onRefresh: ref.watch(syncTriggerProvider),
+    );
+  }
+}
+
+class _SettingsContainer extends ConsumerWidget {
+  const _SettingsContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasPin = ref.watch(hasPinProvider).value ?? false;
+
+    return SettingsScreen(
+      hasPin: hasPin,
+      onConfigurePin: () => context.push(AppRoutes.createPin),
     );
   }
 }

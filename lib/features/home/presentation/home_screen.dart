@@ -28,12 +28,14 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.rates,
     required this.onOpenRates,
+    required this.onOpenSettings,
     required this.onRefreshRates,
     required this.onSignOut,
   });
 
   final HomeRatesSummary rates;
   final VoidCallback onOpenRates;
+  final VoidCallback onOpenSettings;
   final Future<void> Function() onRefreshRates;
   final VoidCallback onSignOut;
 
@@ -43,6 +45,12 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Home'),
         actions: [
+          IconButton(
+            onPressed: onOpenSettings,
+            tooltip: 'Settings',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const Icon(Icons.settings_outlined),
+          ),
           PopupMenuButton<_HomeMenuAction>(
             tooltip: 'Account menu',
             onSelected: (action) {
@@ -92,8 +100,8 @@ class HomeScreen extends StatelessWidget {
               child: Text(
                 'Summary modules arrive in Phase 2. Tap the rate chip above to inspect BCV and USDT/Bs history.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],

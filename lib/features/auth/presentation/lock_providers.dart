@@ -41,14 +41,70 @@ final biometricUnlockAvailableProvider = FutureProvider<bool>((ref) async {
   return ref.watch(biometricAuthenticatorProvider).isAvailable();
 });
 
+/// Whether a local 4-digit unlock PIN is currently stored on the device.
+final hasPinProvider = FutureProvider<bool>((ref) {
+  ref.watch(authStateProvider.select((state) => state.value));
+  return ref.read(pinStoreProvider).hasPin();
+});
+
+/// Whether the router should prompt the user to create a PIN once after login (S9).
+class PostLoginPinPromptNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    final authStatus = ref.watch(
+      authStateProvider.select((state) => state.value),
+    );
+    final signedInInteractively = ref.watch(signedInInteractivelyProvider);
+    if (authStatus != AuthStatus.authenticated || !signedInInteractively) {
+      return false;
+    }
+    final hasPin = await ref.read(pinStoreProvider).hasPin();
+    return !hasPin;
+  }
+
+  /// Dismisses the post-login PIN prompt for the remainder of this session.
+  void dismiss() {
+    state = const AsyncData(false);
+  }
+}
+
+final createPinPromptProvider =
+    AsyncNotifierProvider<PostLoginPinPromptNotifier, bool>(
+      PostLoginPinPromptNotifier.new,
+    );
+
+/// Coordinates saving or skipping local PIN setup without coupling screens to [PinStore].
+class PinSetupNotifier extends Notifier<void> {
+  @override
+  void build() {}
+
+  Future<void> savePin(String pin) async {
+    await ref.read(pinStoreProvider).setPin(pin);
+    ref.read(createPinPromptProvider.notifier).dismiss();
+    ref.invalidate(hasPinProvider);
+    ref.read(lockStateProvider.notifier).unlock();
+  }
+
+  void skipPinCreation() {
+    ref.read(createPinPromptProvider.notifier).dismiss();
+  }
+}
+
+final pinSetupProvider = NotifierProvider<PinSetupNotifier, void>(
+  PinSetupNotifier.new,
+);
+
 /// Holds whether the authenticated session is currently locked behind the local PIN.
 class LockStateNotifier extends AsyncNotifier<bool> {
   DateTime? _backgroundedAt;
 
   @override
   Future<bool> build() async {
-    final authStatus = ref.watch(authStateProvider).value;
-    if (authStatus != AuthStatus.authenticated) {
+    final authStatus = ref.watch(
+      authStateProvider.select((state) => state.value),
+    );
+    final signedInInteractively = ref.watch(signedInInteractivelyProvider);
+    if (authStatus != AuthStatus.authenticated || signedInInteractively) {
       _backgroundedAt = null;
       return false;
     }
