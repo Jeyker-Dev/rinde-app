@@ -58,10 +58,6 @@ Widget _buildSettingsRouterApp(
     initialLocation: '/settings',
     routes: [
       GoRoute(
-        path: '/home',
-        builder: (context, state) => const Scaffold(body: Text('Home target')),
-      ),
-      GoRoute(
         path: '/login',
         builder: (context, state) => const Scaffold(body: Text('Login target')),
       ),
@@ -72,7 +68,7 @@ Widget _buildSettingsRouterApp(
             final hasPin = ref.watch(hasPinProvider).value ?? false;
             return SettingsScreen(
               hasPin: hasPin,
-              onConfigurePin: () => context.push('/create-pin'),
+              onConfigurePin: () => context.push('/settings/pin'),
               onLogOut: () async {
                 await ref.read(authStateProvider.notifier).signOut();
                 if (context.mounted) {
@@ -84,9 +80,9 @@ Widget _buildSettingsRouterApp(
         ),
       ),
       GoRoute(
-        path: '/create-pin',
+        path: '/settings/pin',
         builder: (context, state) =>
-            CreatePinScreen(onFinished: () => context.go('/home')),
+            CreatePinScreen(onFinished: () => context.pop()),
       ),
     ],
   );
@@ -140,7 +136,7 @@ void main() {
       expect(find.text("PINs don't match"), findsOneWidget);
       expect(await pinStore.verifyPin('1111'), isTrue);
 
-      // Matching repeat replaces the stored PIN and goes to Home.
+      // Matching repeat replaces the stored PIN and returns to Settings.
       await _enterDigits(tester, '4321');
       await tester.pumpAndSettle();
       await _enterDigits(tester, '4321');
@@ -148,7 +144,8 @@ void main() {
 
       expect(await pinStore.verifyPin('1111'), isFalse);
       expect(await pinStore.verifyPin('4321'), isTrue);
-      expect(find.text('Home target'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Change PIN'), findsOneWidget);
     },
   );
 

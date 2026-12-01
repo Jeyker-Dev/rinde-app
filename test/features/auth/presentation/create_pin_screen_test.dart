@@ -57,8 +57,10 @@ Widget _buildCreatePinRouterApp({required _FakePinStore pinStore}) {
     routes: [
       GoRoute(
         path: '/create-pin',
-        builder: (context, state) =>
-            CreatePinScreen(onFinished: () => context.go('/home')),
+        builder: (context, state) => CreatePinScreen(
+          onFinished: () => context.go('/home'),
+          onSkip: () => context.go('/home'),
+        ),
       ),
       GoRoute(
         path: '/home',
@@ -183,7 +185,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: AhorraTheme.light(),
-            home: CreatePinScreen(onFinished: () {}),
+            home: CreatePinScreen(onFinished: () {}, onSkip: () {}),
           ),
         ),
       ),
@@ -201,4 +203,103 @@ void main() {
     );
     expect(skipSize.height, greaterThanOrEqualTo(48));
   });
+
+  testWidgets('without onSkip hides Skip for now and shows 48 dp back button', (
+    tester,
+  ) async {
+    final pinStore = _FakePinStore();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pinStoreProvider.overrideWithValue(pinStore),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+        ],
+        child: MaterialApp(
+          theme: AhorraTheme.light(),
+          home: CreatePinScreen(onFinished: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Skip for now'), findsNothing);
+    final backButton = find.byTooltip('Back');
+    expect(backButton, findsOneWidget);
+    final backSize = tester.getSize(backButton);
+    expect(backSize.width, greaterThanOrEqualTo(48));
+    expect(backSize.height, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets(
+    'with onSkip shows Skip for now and calls onSkip without saving',
+    (tester) async {
+      final pinStore = _FakePinStore();
+      var skipCalls = 0;
+      var finishedCalls = 0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            pinStoreProvider.overrideWithValue(pinStore),
+            authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          ],
+          child: MaterialApp(
+            theme: AhorraTheme.light(),
+            home: CreatePinScreen(
+              onFinished: () => finishedCalls++,
+              onSkip: () => skipCalls++,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Back'), findsNothing);
+      final skipButton = find.widgetWithText(TextButton, 'Skip for now');
+      expect(skipButton, findsOneWidget);
+
+      await tester.tap(skipButton);
+      await tester.pumpAndSettle();
+
+      expect(skipCalls, 1);
+      expect(finishedCalls, 0);
+      expect(pinStore.savedPins, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'without onSkip renders at 360 dp with 2.0 text scale without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pinStore = _FakePinStore();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 640),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: ProviderScope(
+            overrides: [
+              pinStoreProvider.overrideWithValue(pinStore),
+              authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+            ],
+            child: MaterialApp(
+              theme: AhorraTheme.light(),
+              home: CreatePinScreen(onFinished: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final backSize = tester.getSize(find.byTooltip('Back'));
+      expect(backSize.width, greaterThanOrEqualTo(48));
+      expect(backSize.height, greaterThanOrEqualTo(48));
+    },
+  );
 }

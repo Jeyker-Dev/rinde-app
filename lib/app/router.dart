@@ -36,6 +36,7 @@ abstract final class AppRoutes {
   static const goals = '/goals';
   static const rates = '/rates';
   static const settings = '/settings';
+  static const settingsPin = '/settings/pin';
 }
 
 class _AuthRefreshNotifier extends ChangeNotifier {
@@ -113,8 +114,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.createPin,
-        builder: (context, state) =>
-            CreatePinScreen(onFinished: () => context.go(AppRoutes.home)),
+        builder: (context, state) => CreatePinScreen(
+          onFinished: () => context.go(AppRoutes.home),
+          onSkip: () => context.go(AppRoutes.home),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -174,6 +177,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.settings,
         builder: (context, state) => const _SettingsContainer(),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsPin,
+        builder: (context, state) =>
+            CreatePinScreen(onFinished: () => context.pop()),
       ),
     ],
   );
@@ -256,7 +264,7 @@ class _SettingsContainer extends ConsumerWidget {
 
     return SettingsScreen(
       hasPin: hasPin,
-      onConfigurePin: () => context.push(AppRoutes.createPin),
+      onConfigurePin: () => context.push(AppRoutes.settingsPin),
       onLogOut: () => ref.read(authStateProvider.notifier).signOut(),
     );
   }

@@ -9,13 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 const _mismatchMessage = "PINs don't match";
 const _unexpectedErrorMessage = 'Something went wrong. Try again.';
 
-/// Two-step 4-digit PIN creation/change screen shown after login or from Settings (S9, S10).
+/// Two-step 4-digit PIN creation/change screen shown after login or from Settings (S9, S10, S11).
 class CreatePinScreen extends ConsumerStatefulWidget {
-  const CreatePinScreen({super.key, required this.onFinished});
+  const CreatePinScreen({super.key, required this.onFinished, this.onSkip});
 
   static const backspaceKey = Key('create_pin_backspace_key');
 
   final VoidCallback onFinished;
+  final VoidCallback? onSkip;
 
   @override
   ConsumerState<CreatePinScreen> createState() => _CreatePinScreenState();
@@ -114,16 +115,31 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
 
   void _onSkip() {
     if (_isSaving) return;
+    final onSkip = widget.onSkip;
+    if (onSkip == null) return;
     ref.read(pinSetupProvider.notifier).skipPinCreation();
-    widget.onFinished();
+    onSkip();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.ahorraColors;
+    final canSkip = widget.onSkip != null;
 
     return Scaffold(
+      appBar: canSkip
+          ? null
+          : AppBar(
+              leading: IconButton(
+                onPressed: _isSaving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+                tooltip: 'Back',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.arrow_back),
+              ),
+            ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewportConstraints) {
@@ -216,21 +232,23 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
                           onDigitPressed: _onDigitPressed,
                           onBackspacePressed: _onBackspacePressed,
                         ),
-                        const SizedBox(height: 16),
-                        TextButton(
-                          onPressed: _isSaving ? null : _onSkip,
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
+                        if (canSkip) ...[
+                          const SizedBox(height: 16),
+                          TextButton(
+                            onPressed: _isSaving ? null : _onSkip,
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                            ),
+                            child: const Text(
+                              'Skip for now',
+                              textAlign: TextAlign.center,
                             ),
                           ),
-                          child: const Text(
-                            'Skip for now',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

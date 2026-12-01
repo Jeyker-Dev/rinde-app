@@ -149,6 +149,7 @@ class _RouterFakePinStore implements PinStore {
   _RouterFakePinStore({String? pin}) : _pin = pin;
 
   String? _pin;
+  int setPinCalls = 0;
   int clearCalls = 0;
 
   @override
@@ -156,6 +157,7 @@ class _RouterFakePinStore implements PinStore {
 
   @override
   Future<void> setPin(String pin) async {
+    setPinCalls++;
     _pin = pin;
   }
 
@@ -639,4 +641,172 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'opening Create PIN from /settings shows Back without Skip and returns to /settings without saving',
+    (tester) async {
+      final pinStore = _RouterFakePinStore();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(pinStore),
+            biometricAuthenticatorProvider.overrideWithValue(
+              _RouterFakeBiometricAuthenticator(),
+            ),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Create PIN'), findsOneWidget);
+
+      await tester.tap(find.text('Create PIN'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Create a 4-digit PIN'), findsOneWidget);
+      expect(find.text('Skip for now'), findsNothing);
+      expect(find.byTooltip('Back'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Create PIN'), findsOneWidget);
+      expect(find.text('Create a 4-digit PIN'), findsNothing);
+      expect(pinStore.setPinCalls, 0);
+      expect(await pinStore.hasPin(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'saving PIN from /settings returns to /settings with Change PIN',
+    (tester) async {
+      final pinStore = _RouterFakePinStore();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(pinStore),
+            biometricAuthenticatorProvider.overrideWithValue(
+              _RouterFakeBiometricAuthenticator(),
+            ),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            expensesClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create PIN'));
+      await tester.pumpAndSettle();
+
+      for (final digit in ['1', '3', '5', '7', '1', '3', '5', '7']) {
+        await tester.tap(find.text(digit));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(pinStore.setPinCalls, 1);
+      expect(await pinStore.verifyPin('1357'), isTrue);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Change PIN'), findsOneWidget);
+      expect(find.text('Create PIN'), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
+
+  testWidgets('saving PIN in post-login flow goes to Home', (tester) async {
+    final pinStore = _RouterFakePinStore();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(
+            _RouterFakeAuthRepository(false),
+          ),
+          pinStoreProvider.overrideWithValue(pinStore),
+          biometricAuthenticatorProvider.overrideWithValue(
+            _RouterFakeBiometricAuthenticator(),
+          ),
+          ratesRepositoryProvider.overrideWithValue(
+            _RouterFakeRatesRepository(),
+          ),
+          expensesRepositoryProvider.overrideWithValue(
+            _RouterFakeExpensesRepository(),
+          ),
+          expensesClockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 11, 25, 17, 0),
+          ),
+          syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+          clockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 11, 25, 17, 0),
+          ),
+        ],
+        child: const AhorraApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(LoginScreen.emailFieldKey),
+      'jeyker@example.com',
+    );
+    await tester.enterText(find.byKey(LoginScreen.passwordFieldKey), 'secret');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create a 4-digit PIN'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Skip for now'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+
+    for (final digit in ['2', '4', '6', '8', '2', '4', '6', '8']) {
+      await tester.tap(find.text(digit));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(pinStore.setPinCalls, 1);
+    expect(await pinStore.verifyPin('2468'), isTrue);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Create a 4-digit PIN'), findsNothing);
+  });
 }
