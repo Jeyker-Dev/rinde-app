@@ -28,7 +28,7 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 | T2 | S1, S2, S5, S6 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `34b5c8a` |
 | T3 | S7 | Antigravity | hecha, revisada por Claude (analyze y tests en verde; build de Android sin verificar) | `015c651` |
 | T4 | S9, S10 | Antigravity | hecha, revisada por Claude (analyze y tests en verde); corrección pendiente | `20b8d69` |
-| T5 | S11 | Antigravity | prompt entregado (`odd/prompts/T5-settings-pin-back.md`) | — |
+| T5 | S11 | Antigravity | hecha, revisada por Claude (analyze sin issues y 177 tests en verde); pendiente: probar en el teléfono | `1394912` |
 | T6 | S12, S13, S14, S15 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `b205422` |
 | T7 | S14 | Antigravity | hecha, revisada por Claude (analyze sin issues y 171 tests en verde); se quitó el menú de cuenta de Home | `1e71f4d` |
 | T4 | S8 | pendiente | pendiente | — |
