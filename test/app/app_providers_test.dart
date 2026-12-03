@@ -5,6 +5,7 @@ import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/db/database_provider.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
+import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
@@ -72,6 +73,38 @@ void main() {
                   'updated_at': '2026-11-28T11:00:00Z',
                 },
               ],
+              'goals': [
+                {
+                  'id': 'goal-1',
+                  'name': 'Emergency fund',
+                  'kind': 'savings',
+                  'target_usd': '1000.00',
+                  'target_date': null,
+                  'note': null,
+                  'archived_at': null,
+                  'deleted_at': null,
+                  'created_at': '2026-11-28T11:00:00Z',
+                  'updated_at': '2026-11-28T11:00:00Z',
+                },
+              ],
+              'goal_contributions': [
+                {
+                  'id': 'contrib-1',
+                  'goal_id': 'goal-1',
+                  'kind': 'deposit',
+                  'amount': '100.00',
+                  'currency': 'usd',
+                  'contributed_on': '2026-11-28',
+                  'note': null,
+                  'bcv_rate_value': '220.12345678',
+                  'bcv_rate_date': '2026-11-28',
+                  'usdt_rate_value': '300.50000000',
+                  'usdt_rate_date': '2026-11-28',
+                  'deleted_at': null,
+                  'created_at': '2026-11-28T11:05:00Z',
+                  'updated_at': '2026-11-28T11:05:00Z',
+                },
+              ],
               'tombstones': <dynamic>[],
             });
           }
@@ -99,6 +132,15 @@ void main() {
       expect(categories.single.id, 'cat-1');
       expect(expenses.single.id, 'exp-1');
       expect(expenses.single.bcvRateValue, Decimal.parse('220.12345678'));
+
+      final goalsRepo = container.read(goalsRepositoryProvider);
+      final goals = await goalsRepo.watchActiveGoals().first;
+      final contributions = await goalsRepo.watchContributions('goal-1').first;
+
+      expect(goals.single.id, 'goal-1');
+      expect(goals.single.kind, GoalKind.savings);
+      expect(contributions.single.id, 'contrib-1');
+      expect(contributions.single.bcvRateValue, Decimal.parse('220.12345678'));
     },
   );
 }

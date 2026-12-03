@@ -28,56 +28,74 @@ NativeDatabase _schemaV2WithOneRate() {
 }
 
 void main() {
-  test('upgrading from version 2 keeps rates and adds expenses and sync tables', () async {
-    final database = AppDatabase(_schemaV2WithOneRate());
-    addTearDown(database.close);
+  test(
+    'upgrading from version 2 keeps rates and adds expenses and sync tables',
+    () async {
+      final database = AppDatabase(_schemaV2WithOneRate());
+      addTearDown(database.close);
 
-    expect(database.schemaVersion, 3);
+      expect(database.schemaVersion, greaterThanOrEqualTo(3));
 
-    final rates = await database.select(database.exchangeRates).get();
-    expect(rates.single.id, 'rate-1');
-    expect(rates.single.value, Decimal.parse('220.50'));
+      final rates = await database.select(database.exchangeRates).get();
+      expect(rates.single.id, 'rate-1');
+      expect(rates.single.value, Decimal.parse('220.50'));
 
-    final tables = await database
-        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
-        .map((row) => row.read<String>('name'))
-        .get();
-    expect(tables, containsAll(['expense_categories', 'expenses', 'sync_outbox', 'sync_state']));
-  });
+      final tables = await database
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .map((row) => row.read<String>('name'))
+          .get();
+      expect(
+        tables,
+        containsAll([
+          'expense_categories',
+          'expenses',
+          'sync_outbox',
+          'sync_state',
+        ]),
+      );
+    },
+  );
 
-  test('stores an expense amount and its saved rates as exact decimals', () async {
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final now = DateTime.utc(2026, 11, 28, 12);
+  test(
+    'stores an expense amount and its saved rates as exact decimals',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final now = DateTime.utc(2026, 11, 28, 12);
 
-    await database.into(database.expenseCategories).insert(
-          ExpenseCategoriesCompanion.insert(
-            id: 'cat-1',
-            name: 'Groceries',
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-    await database.into(database.expenses).insert(
-          ExpensesCompanion.insert(
-            id: 'exp-1',
-            categoryId: 'cat-1',
-            amount: Decimal.parse('11110.00'),
-            currency: 'ves',
-            spentOn: '2026-11-28',
-            bcvRateValue: Value(Decimal.parse('220.12345678')),
-            bcvRateDate: const Value('2026-11-28'),
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
+      await database
+          .into(database.expenseCategories)
+          .insert(
+            ExpenseCategoriesCompanion.insert(
+              id: 'cat-1',
+              name: 'Groceries',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await database
+          .into(database.expenses)
+          .insert(
+            ExpensesCompanion.insert(
+              id: 'exp-1',
+              categoryId: 'cat-1',
+              amount: Decimal.parse('11110.00'),
+              currency: 'ves',
+              spentOn: '2026-11-28',
+              bcvRateValue: Value(Decimal.parse('220.12345678')),
+              bcvRateDate: const Value('2026-11-28'),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
 
-    final row = await database.select(database.expenses).getSingle();
-    expect(row.amount, Decimal.parse('11110.00'));
-    expect(row.bcvRateValue, Decimal.parse('220.12345678'));
-    expect(row.usdtRateValue, isNull);
-    expect(row.deletedAt, isNull);
-  });
+      final row = await database.select(database.expenses).getSingle();
+      expect(row.amount, Decimal.parse('11110.00'));
+      expect(row.bcvRateValue, Decimal.parse('220.12345678'));
+      expect(row.usdtRateValue, isNull);
+      expect(row.deletedAt, isNull);
+    },
+  );
 
   test('sync outbox keeps entries in insertion order', () async {
     final database = AppDatabase(NativeDatabase.memory());
@@ -85,7 +103,9 @@ void main() {
     final now = DateTime.utc(2026, 11, 28, 12);
 
     for (final id in ['a', 'b', 'c']) {
-      await database.into(database.syncOutbox).insert(
+      await database
+          .into(database.syncOutbox)
+          .insert(
             SyncOutboxCompanion.insert(
               entity: 'expense',
               entityId: id,
@@ -96,10 +116,11 @@ void main() {
           );
     }
 
-    final ids = await (database.select(database.syncOutbox)
-          ..orderBy([(t) => OrderingTerm.asc(t.seq)]))
-        .map((row) => row.entityId)
-        .get();
+    final ids =
+        await (database.select(database.syncOutbox)
+              ..orderBy([(t) => OrderingTerm.asc(t.seq)]))
+            .map((row) => row.entityId)
+            .get();
     expect(ids, ['a', 'b', 'c']);
   });
 }

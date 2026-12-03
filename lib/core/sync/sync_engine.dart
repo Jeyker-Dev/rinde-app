@@ -125,17 +125,19 @@ class SyncEngine {
   /// Returns true when the write is done, false when it was blocked.
   Future<bool> _push(SyncOutboxRow row) async {
     final handler = _handlerFor(row.entity);
-    final path = handler.resourcePath(row.entityId);
     final isDelete = row.operation == 'delete';
+    final decodedPayload = isDelete
+        ? const <String, dynamic>{}
+        : jsonDecode(row.payload) as Map<String, dynamic>;
+    final path = handler is OutboxPathSyncEntityHandler
+        ? await handler.resolveResourcePath(row.entityId, decodedPayload)
+        : handler.resourcePath(row.entityId);
 
     final SyncResponse response;
     try {
       response = isDelete
           ? await _api.delete(path)
-          : await _api.put(
-              path,
-              jsonDecode(row.payload) as Map<String, dynamic>,
-            );
+          : await _api.put(path, decodedPayload);
     } on SyncNetworkException {
       await _markAttempt(row);
       rethrow;

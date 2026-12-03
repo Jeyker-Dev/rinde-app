@@ -14,6 +14,11 @@ import 'package:ahorra_app/features/expenses/domain/expense.dart';
 import 'package:ahorra_app/features/expenses/domain/expense_category.dart';
 import 'package:ahorra_app/features/expenses/domain/expenses_repository.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
+import 'package:ahorra_app/features/goals/data/drift_goals_repository.dart';
+import 'package:ahorra_app/features/goals/data/goal_sync_handlers.dart';
+import 'package:ahorra_app/features/goals/domain/goal.dart';
+import 'package:ahorra_app/features/goals/domain/goal_contribution.dart';
+import 'package:ahorra_app/features/goals/domain/goals_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
@@ -41,7 +46,7 @@ final syncQueueProvider = Provider<SyncQueue>((ref) {
 });
 
 /// Sync engine pushing queued writes and pulling changes in FK-safe order
-/// (categories before expenses).
+/// (categories before expenses; goals before goal contributions).
 final syncEngineProvider = Provider<SyncEngine>((ref) {
   final database = ref.watch(appDatabaseProvider);
   return SyncEngine(
@@ -50,6 +55,8 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     handlers: [
       ExpenseCategorySyncHandler(database),
       ExpenseSyncHandler(database),
+      GoalSyncHandler(database),
+      GoalContributionSyncHandler(database),
     ],
   );
 });
@@ -140,5 +147,73 @@ class _SyncOnWriteExpensesRepository implements ExpensesRepository {
   Future<void> ensureDefaultCategories() async {
     await _inner.ensureDefaultCategories();
     unawaited(_onWrite());
+  }
+}
+
+/// Offline-first repository for goals and goal contributions.
+final goalsRepositoryProvider = Provider<GoalsRepository>((ref) {
+  final inner = DriftGoalsRepository(
+    database: ref.watch(appDatabaseProvider),
+    syncQueue: ref.watch(syncQueueProvider),
+  );
+  return _SyncOnWriteGoalsRepository(
+    inner: inner,
+    onWrite: ref.watch(syncTriggerProvider),
+  );
+});
+
+class _SyncOnWriteGoalsRepository implements GoalsRepository {
+  _SyncOnWriteGoalsRepository({
+    required GoalsRepository inner,
+    required Future<void> Function() onWrite,
+  }) : _inner = inner,
+       _onWrite = onWrite;
+
+  final GoalsRepository _inner;
+  final Future<void> Function() _onWrite;
+
+  @override
+  Stream<List<Goal>> watchActiveGoals() => _inner.watchActiveGoals();
+
+  @override
+  Stream<List<GoalContribution>> watchContributions(String goalId) =>
+      _inner.watchContributions(goalId);
+
+  @override
+  Future<Goal> createGoal({
+    required String name,
+    required GoalKind kind,
+    required Decimal targetUsd,
+    DateTime? targetDate,
+    String? note,
+  }) async {
+    final created = await _inner.createGoal(
+      name: name,
+      kind: kind,
+      targetUsd: targetUsd,
+      targetDate: targetDate,
+      note: note,
+    );
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<GoalContribution> addContribution({
+    required String goalId,
+    required Decimal amount,
+    required GoalCurrency currency,
+    required DateTime contributedOn,
+    String? note,
+  }) async {
+    final created = await _inner.addContribution(
+      goalId: goalId,
+      amount: amount,
+      currency: currency,
+      contributedOn: contributedOn,
+      note: note,
+    );
+    unawaited(_onWrite());
+    return created;
   }
 }

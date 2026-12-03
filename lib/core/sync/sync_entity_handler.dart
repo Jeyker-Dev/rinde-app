@@ -16,3 +16,12 @@ abstract interface class SyncEntityHandler {
   /// Runs inside the engine's Drift transaction.
   Future<void> applyServerRow(Map<String, dynamic> row);
 }
+
+/// Optional extension for handlers whose API URL depends on fields beyond
+/// the item's own `id` (for example nested resources such as
+/// `/goals/<goal_id>/contributions/<id>`).
+abstract interface class OutboxPathSyncEntityHandler
+    implements SyncEntityHandler {
+  /// Resolves the API path for a queued write using [id] and its JSON [payload].
+  Future<String> resolveResourcePath(String id, Map<String, dynamic> payload);
+}
