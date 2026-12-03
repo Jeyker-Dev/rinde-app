@@ -4,6 +4,7 @@
 
 - **Tablas y sincronización de metas en Drift (Fase 3 T1)**: se agregaron las tablas `goals` y `goal_contributions` (`schemaVersion` 4, migración desde v3), el dominio puro Dart de metas y aportes, `DriftGoalsRepository` y los handlers de sincronización en `core/sync` (`GoalSyncHandler` y `GoalContributionSyncHandler`) sin interfaz gráfica todavía.
 - **Cálculo de progreso de metas en el dominio (Fase 3 T2)**: se agregaron `GoalProgress`, `GoalWithProgress` y la función pura `computeGoalProgress` en `lib/features/goals/domain/goal_progress.dart` usando `Decimal` (sin `double`), con suma exacta de aportes en USD/Bs según la tasa BCV guardada en cada aporte, redondeo half-even a 2 decimales y equivalentes opcionales en Bs a las tasas BCV y USDT recibidas por parámetro.
+- **Pantalla de lista de metas (Fase 3 T3)**: se reemplazó el placeholder de `/goals` (`GoalsScreen`) por la lista offline-first desde Drift agrupada en `Savings` e `Investment` (ordenadas por nombre e id), resumen total en el componente compartido `MoneyTriple`, tarjetas `GoalProgressCard` con barra de progreso y equivalentes en Bs, estado vacío, skeleton de carga y `StaleRateBanner` cuando falta una tasa o está desactualizada (con los botones de crear meta y agregar aporte deshabilitados hasta T4 y T5).
 
 ## 2026-11-30
 
