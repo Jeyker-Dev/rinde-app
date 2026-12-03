@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03
+
+- **Tablas y sincronización de metas en Drift (Fase 3 T1)**: se agregaron las tablas `goals` y `goal_contributions` (`schemaVersion` 4, migración desde v3), el dominio puro Dart de metas y aportes, `DriftGoalsRepository` y los handlers de sincronización en `core/sync` (`GoalSyncHandler` y `GoalContributionSyncHandler`) sin interfaz gráfica todavía.
+
 ## 2026-11-30
 
 - **Gastos y sincronización offline (Fase 2)**: se agregó el módulo de Gastos (`/expenses` con resumen mensual USD/Bs, desglose por categoría, filtros y lista por día, y `/expenses/add` con conversión en vivo), la siembra de las 4 categorías por defecto y la cola `core/sync` con envío/recepción incremental disparada al iniciar, tras cada escritura y con pull-to-refresh.
