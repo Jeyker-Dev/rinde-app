@@ -6,6 +6,7 @@ const goalNameMinLength = 1;
 const goalNameMaxLength = 50;
 const goalNoteMaxLength = 500;
 const goalAmountScale = 2;
+const _divisionScale = 20;
 final Decimal _half = Decimal.parse('0.5');
 
 /// Trims [rawName] and validates its length is within 1..50 characters.
@@ -53,7 +54,7 @@ Decimal _normalizePositiveMoney(
   if (amount <= Decimal.zero) {
     throw onInvalid();
   }
-  final rounded = _roundHalfEven(amount, scale: goalAmountScale);
+  final rounded = roundHalfEven(amount, scale: goalAmountScale);
   if (rounded <= Decimal.zero) {
     throw onInvalid();
   }
@@ -73,7 +74,21 @@ String? _normalizeOptionalNote(
   return trimmed;
 }
 
-Decimal _roundHalfEven(Decimal value, {required int scale}) {
+/// Divides [numerator] by [denominator] using exact rational division and
+/// rounds the quotient half-to-even to [scale] fractional digits.
+Decimal divideHalfEven(
+  Decimal numerator,
+  Decimal denominator, {
+  required int scale,
+}) {
+  final quotient = (numerator / denominator).toDecimal(
+    scaleOnInfinitePrecision: _divisionScale,
+  );
+  return roundHalfEven(quotient, scale: scale);
+}
+
+/// Rounds [value] to [scale] fractional digits using bankers' rounding (half to even).
+Decimal roundHalfEven(Decimal value, {required int scale}) {
   final shifted = value.shift(scale);
   final truncated = shifted.truncate();
   final fraction = (shifted - truncated).abs();
