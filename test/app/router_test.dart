@@ -11,6 +11,9 @@ import 'package:ahorra_app/features/expenses/domain/expense.dart';
 import 'package:ahorra_app/features/expenses/domain/expense_category.dart';
 import 'package:ahorra_app/features/expenses/domain/expenses_repository.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
+import 'package:ahorra_app/features/goals/domain/goal.dart';
+import 'package:ahorra_app/features/goals/domain/goal_contribution.dart';
+import 'package:ahorra_app/features/goals/domain/goals_repository.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rates_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -135,6 +138,37 @@ class _RouterFakeExpensesRepository implements ExpensesRepository {
   }
 }
 
+class _RouterFakeGoalsRepository implements GoalsRepository {
+  @override
+  Stream<List<Goal>> watchActiveGoals() => Stream.value(const []);
+
+  @override
+  Stream<List<GoalContribution>> watchActiveContributions() =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<GoalContribution>> watchContributions(String goalId) =>
+      Stream.value(const []);
+
+  @override
+  Future<Goal> createGoal({
+    required String name,
+    required GoalKind kind,
+    required Decimal targetUsd,
+    DateTime? targetDate,
+    String? note,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<GoalContribution> addContribution({
+    required String goalId,
+    required Decimal amount,
+    required GoalCurrency currency,
+    required DateTime contributedOn,
+    String? note,
+  }) => throw UnimplementedError();
+}
+
 class _RouterFakeSyncEngine implements SyncEngine {
   int syncCalls = 0;
 
@@ -235,6 +269,9 @@ void main() {
               _RouterFakeRatesRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(expensesRepository),
+            goalsRepositoryProvider.overrideWithValue(
+              _RouterFakeGoalsRepository(),
+            ),
             expensesClockProvider.overrideWithValue(
               () => DateTime.utc(2026, 11, 25, 17, 0),
             ),
@@ -273,6 +310,12 @@ void main() {
       expect(find.text('Spent in November 2026'), findsNothing);
       expect(find.text('No expenses in November 2026'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Add expense'), findsOneWidget);
+
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+
+      expect(find.text("You don't have any goals yet"), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Create goal'), findsOneWidget);
     },
   );
 

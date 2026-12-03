@@ -160,7 +160,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.goals,
-                builder: (context, state) => const GoalsScreen(),
+                builder: (context, state) => const _GoalsContainer(),
               ),
             ],
           ),
@@ -250,6 +250,20 @@ class _ExpensesContainer extends ConsumerWidget {
       ),
       onOpenRates: () => context.push(AppRoutes.rates),
       onAddExpense: () => context.push(AppRoutes.addExpense),
+      onRefresh: ref.watch(syncTriggerProvider),
+    );
+  }
+}
+
+class _GoalsContainer extends ConsumerWidget {
+  const _GoalsContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return GoalsScreen(
+      repository: ref.watch(goalsRepositoryProvider),
+      rates: ref.watch(goalsRatesProvider),
+      onOpenRates: () => context.push(AppRoutes.rates),
       onRefresh: ref.watch(syncTriggerProvider),
     );
   }

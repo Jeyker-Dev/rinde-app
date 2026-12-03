@@ -246,5 +246,85 @@ void main() {
       final visible = await repository.watchActiveGoals().first;
       expect(visible.map((g) => g.id), [active.id]);
     });
+
+    test(
+      'watchActiveGoals orders by name then id and watchActiveContributions omits deleted rows',
+      () async {
+        await db
+            .into(db.goals)
+            .insert(
+              GoalsCompanion.insert(
+                id: 'goal-b',
+                name: 'Alpha',
+                kind: 'savings',
+                targetUsd: Decimal.parse('100'),
+                createdAt: now.subtract(const Duration(days: 2)),
+                updatedAt: now,
+              ),
+            );
+        await db
+            .into(db.goals)
+            .insert(
+              GoalsCompanion.insert(
+                id: 'goal-a',
+                name: 'Alpha',
+                kind: 'investment',
+                targetUsd: Decimal.parse('200'),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await db
+            .into(db.goals)
+            .insert(
+              GoalsCompanion.insert(
+                id: 'goal-c',
+                name: 'Beta',
+                kind: 'savings',
+                targetUsd: Decimal.parse('300'),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final ordered = await repository.watchActiveGoals().first;
+        expect(ordered.map((g) => g.id), ['goal-a', 'goal-b', 'goal-c']);
+
+        await db
+            .into(db.goalContributions)
+            .insert(
+              GoalContributionsCompanion.insert(
+                id: 'c-active',
+                goalId: 'goal-a',
+                kind: 'deposit',
+                amount: Decimal.parse('50.00'),
+                currency: 'usd',
+                contributedOn: '2026-12-03',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await db
+            .into(db.goalContributions)
+            .insert(
+              GoalContributionsCompanion.insert(
+                id: 'c-deleted',
+                goalId: 'goal-a',
+                kind: 'deposit',
+                amount: Decimal.parse('25.00'),
+                currency: 'usd',
+                contributedOn: '2026-12-03',
+                deletedAt: Value(now),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final activeContributions = await repository
+            .watchActiveContributions()
+            .first;
+        expect(activeContributions.map((c) => c.id), ['c-active']);
+      },
+    );
   });
 }

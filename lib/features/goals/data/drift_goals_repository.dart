@@ -35,10 +35,24 @@ class DriftGoalsRepository implements GoalsRepository {
       ..where((table) => table.deletedAt.isNull() & table.archivedAt.isNull())
       ..orderBy([
         (table) => OrderingTerm.asc(table.name),
-        (table) => OrderingTerm.asc(table.createdAt),
+        (table) => OrderingTerm.asc(table.id),
       ]);
 
     return query.watch().map((rows) => rows.map(goalFromRow).toList());
+  }
+
+  @override
+  Stream<List<GoalContribution>> watchActiveContributions() {
+    final query = _database.select(_database.goalContributions)
+      ..where((table) => table.deletedAt.isNull())
+      ..orderBy([
+        (table) => OrderingTerm.desc(table.contributedOn),
+        (table) => OrderingTerm.desc(table.createdAt),
+      ]);
+
+    return query.watch().map(
+      (rows) => rows.map(goalContributionFromRow).toList(),
+    );
   }
 
   @override

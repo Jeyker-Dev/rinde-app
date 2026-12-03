@@ -75,6 +75,75 @@ class GoalWithProgress {
   int get hashCode => Object.hash(goal, progress);
 }
 
+/// Aggregated USD and Bs totals across active goals.
+class GoalsSummary {
+  const GoalsSummary({
+    required this.totalSavedUsd,
+    required this.totalTargetUsd,
+    required this.totalPercent,
+    required this.totalSavedVesBcv,
+    required this.totalSavedVesUsdt,
+  });
+
+  final Decimal totalSavedUsd;
+  final Decimal totalTargetUsd;
+  final Decimal totalPercent;
+  final Decimal? totalSavedVesBcv;
+  final Decimal? totalSavedVesUsdt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is GoalsSummary &&
+            totalSavedUsd == other.totalSavedUsd &&
+            totalTargetUsd == other.totalTargetUsd &&
+            totalPercent == other.totalPercent &&
+            totalSavedVesBcv == other.totalSavedVesBcv &&
+            totalSavedVesUsdt == other.totalSavedVesUsdt;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    totalSavedUsd,
+    totalTargetUsd,
+    totalPercent,
+    totalSavedVesBcv,
+    totalSavedVesUsdt,
+  );
+}
+
+/// Computes aggregate [GoalsSummary] across [goals] with optional today's rates.
+GoalsSummary summarizeGoalsProgress(
+  List<GoalWithProgress> goals, {
+  Decimal? bcvRate,
+  Decimal? usdtRate,
+}) {
+  var totalSavedUsd = Decimal.zero;
+  var totalTargetUsd = Decimal.zero;
+  for (final item in goals) {
+    totalSavedUsd += item.progress.savedUsd;
+    totalTargetUsd += item.goal.targetUsd;
+  }
+
+  final roundedSaved = roundHalfEven(totalSavedUsd, scale: goalAmountScale);
+  final roundedTarget = roundHalfEven(totalTargetUsd, scale: goalAmountScale);
+  final totalPercent = roundedTarget > Decimal.zero
+      ? divideHalfEven(
+          roundedSaved * _hundred,
+          roundedTarget,
+          scale: goalAmountScale,
+        )
+      : Decimal.zero;
+
+  return GoalsSummary(
+    totalSavedUsd: roundedSaved,
+    totalTargetUsd: roundedTarget,
+    totalPercent: totalPercent,
+    totalSavedVesBcv: _convertUsdToBs(roundedSaved, bcvRate),
+    totalSavedVesUsdt: _convertUsdToBs(roundedSaved, usdtRate),
+  );
+}
+
 /// Computes [GoalProgress] for [goal] from its [contributions] using each
 /// contribution's stored BCV rate and optional today's [bcvRate] / [usdtRate].
 GoalProgress computeGoalProgress(

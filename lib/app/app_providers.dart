@@ -19,6 +19,9 @@ import 'package:ahorra_app/features/goals/data/goal_sync_handlers.dart';
 import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:ahorra_app/features/goals/domain/goal_contribution.dart';
 import 'package:ahorra_app/features/goals/domain/goals_repository.dart';
+import 'package:ahorra_app/features/goals/presentation/goals_providers.dart';
+import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
+import 'package:ahorra_app/features/rates/domain/rate_calculations.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
@@ -150,6 +153,27 @@ class _SyncOnWriteExpensesRepository implements ExpensesRepository {
   }
 }
 
+/// Bridges `features/rates` into `features/goals` without cross-feature imports.
+final goalsRatesProvider = Provider<GoalsRatesSnapshot>((ref) {
+  final now = ref.watch(currentTimeProvider);
+  final current =
+      ref.watch(currentRatesProvider).value ??
+      const CurrentRatesSnapshot(bcv: null, usdt: null);
+  final refreshState = ref.watch(ratesRefreshControllerProvider);
+  final oldestFetched = oldestCurrentFetchedAt(current);
+  final isStale = isRateStale(oldestFetchedAt: oldestFetched, now: now);
+
+  return GoalsRatesSnapshot(
+    bcvValue: current.bcv?.value,
+    usdtValue: current.usdt?.value,
+    ageText: oldestFetched == null
+        ? 'No data'
+        : formatRateAge(oldestFetched, now),
+    isStale: isStale,
+    isOfflineFallback: refreshState.isOfflineFallback,
+  );
+});
+
 /// Offline-first repository for goals and goal contributions.
 final goalsRepositoryProvider = Provider<GoalsRepository>((ref) {
   final inner = DriftGoalsRepository(
@@ -174,6 +198,10 @@ class _SyncOnWriteGoalsRepository implements GoalsRepository {
 
   @override
   Stream<List<Goal>> watchActiveGoals() => _inner.watchActiveGoals();
+
+  @override
+  Stream<List<GoalContribution>> watchActiveContributions() =>
+      _inner.watchActiveContributions();
 
   @override
   Stream<List<GoalContribution>> watchContributions(String goalId) =>

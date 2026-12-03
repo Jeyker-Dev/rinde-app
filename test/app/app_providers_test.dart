@@ -6,6 +6,8 @@ import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/db/database_provider.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
 import 'package:ahorra_app/features/goals/domain/goal.dart';
+import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
+import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
@@ -141,6 +143,50 @@ void main() {
       expect(goals.single.kind, GoalKind.savings);
       expect(contributions.single.id, 'contrib-1');
       expect(contributions.single.bcvRateValue, Decimal.parse('220.12345678'));
+    },
+  );
+
+  test(
+    'goalsRatesProvider bridges currentRatesProvider and flags stale rates',
+    () async {
+      final now = DateTime.utc(2026, 12, 3, 18, 0);
+      final staleSnapshot = CurrentRatesSnapshot(
+        bcv: ExchangeRate(
+          id: 'bcv-1',
+          kind: RateKind.bcv,
+          value: Decimal.parse('220.00'),
+          valueDate: DateTime.utc(2026, 12, 3),
+          origin: RateOrigin.bcvHtml,
+          status: RateStatus.confirmed,
+          fetchedAt: DateTime.utc(2026, 12, 3, 4, 0),
+        ),
+        usdt: ExchangeRate(
+          id: 'usdt-1',
+          kind: RateKind.usdt,
+          value: Decimal.parse('300.00'),
+          valueDate: DateTime.utc(2026, 12, 3),
+          origin: RateOrigin.binanceP2p,
+          status: RateStatus.confirmed,
+          fetchedAt: DateTime.utc(2026, 12, 3, 17, 0),
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          clockProvider.overrideWithValue(() => now),
+          currentRatesProvider.overrideWithValue(
+            AsyncValue.data(staleSnapshot),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final snapshot = container.read(goalsRatesProvider);
+
+      expect(snapshot.bcvValue, Decimal.parse('220.00'));
+      expect(snapshot.usdtValue, Decimal.parse('300.00'));
+      expect(snapshot.ageText, '14 h ago');
+      expect(snapshot.isStale, isTrue);
     },
   );
 }

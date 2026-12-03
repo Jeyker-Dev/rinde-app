@@ -318,5 +318,57 @@ void main() {
         expect(first.hashCode, second.hashCode);
       },
     );
+
+    test(
+      'summarizeGoalsProgress sums saved and target USD and converts at today rates',
+      () {
+        final goalA = _goal(id: 'g1', targetUsd: '400.00');
+        final goalB = _goal(
+          id: 'g2',
+          kind: GoalKind.investment,
+          targetUsd: '600.00',
+        );
+        final items = [
+          GoalWithProgress(
+            goal: goalA,
+            progress: computeGoalProgress(goalA, [
+              _contribution(
+                id: 'c1',
+                goalId: 'g1',
+                amount: '100.00',
+                currency: GoalCurrency.usd,
+              ),
+            ]),
+          ),
+          GoalWithProgress(
+            goal: goalB,
+            progress: computeGoalProgress(goalB, [
+              _contribution(
+                id: 'c2',
+                goalId: 'g2',
+                amount: '150.00',
+                currency: GoalCurrency.usd,
+              ),
+            ]),
+          ),
+        ];
+
+        final summary = summarizeGoalsProgress(
+          items,
+          bcvRate: Decimal.parse('220.00'),
+          usdtRate: Decimal.parse('300.00'),
+        );
+
+        expect(summary.totalSavedUsd, Decimal.parse('250.00'));
+        expect(summary.totalTargetUsd, Decimal.parse('1000.00'));
+        expect(summary.totalPercent, Decimal.parse('25.00'));
+        expect(summary.totalSavedVesBcv, Decimal.parse('55000.00'));
+        expect(summary.totalSavedVesUsdt, Decimal.parse('75000.00'));
+
+        final withoutRates = summarizeGoalsProgress(items);
+        expect(withoutRates.totalSavedVesBcv, isNull);
+        expect(withoutRates.totalSavedVesUsdt, isNull);
+      },
+    );
   });
 }

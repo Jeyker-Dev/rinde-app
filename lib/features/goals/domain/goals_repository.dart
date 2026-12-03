@@ -4,8 +4,11 @@ import 'package:decimal/decimal.dart';
 
 /// Offline-first repository port for goals and goal contributions.
 abstract interface class GoalsRepository {
-  /// Watches non-deleted, non-archived goals sorted by name then creation time.
+  /// Watches non-deleted, non-archived goals sorted by name then id.
   Stream<List<Goal>> watchActiveGoals();
+
+  /// Watches all non-deleted goal contributions across goals.
+  Stream<List<GoalContribution>> watchActiveContributions();
 
   /// Watches non-deleted contributions for [goalId], ordered newest first.
   Stream<List<GoalContribution>> watchContributions(String goalId);

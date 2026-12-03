@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
-import 'package:ahorra_app/core/ui/currency_tag.dart';
 import 'package:ahorra_app/core/ui/keep_together.dart';
+import 'package:ahorra_app/core/ui/money_triple.dart';
 import 'package:ahorra_app/core/ui/rate_chip.dart';
 import 'package:ahorra_app/core/ui/skeleton_box.dart';
 import 'package:ahorra_app/features/expenses/domain/expense.dart';
@@ -269,46 +269,16 @@ class _MonthTotalCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.ahorraColors;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
-      ),
-      child: Column(
+    return MoneyTriple(
+      label: 'Spent in $monthLabel',
+      usdAmount: summary.totalUsd,
+      bcvBs: summary.totalBcvBs,
+      bcvRate: todayBcvRate,
+      usdtBs: summary.totalUsdtBs,
+      usdtRate: todayUsdtRate,
+      footer: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Spent in $monthLabel',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              '\$ ${formatVeDecimal(summary.totalUsd)}',
-              maxLines: 1,
-              style: AhorraTheme.money(theme.textTheme.displayLarge),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(),
-          const SizedBox(height: 12),
-          _TotalRateRow(
-            tag: const CurrencyTag.bcv(),
-            totalBs: summary.totalBcvBs,
-            rate: todayBcvRate,
-          ),
-          const SizedBox(height: 8),
-          _TotalRateRow(
-            tag: const CurrencyTag.usdt(),
-            totalBs: summary.totalUsdtBs,
-            rate: todayUsdtRate,
-          ),
-          const SizedBox(height: 10),
           Text("Converted at today's rate", style: theme.textTheme.labelMedium),
           if (summary.pendingRateCount > 0) ...[
             const SizedBox(height: 8),
@@ -329,58 +299,6 @@ class _MonthTotalCard extends StatelessWidget {
               ],
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _TotalRateRow extends StatelessWidget {
-  const _TotalRateRow({
-    required this.tag,
-    required this.totalBs,
-    required this.rate,
-  });
-
-  final CurrencyTag tag;
-  final Decimal? totalBs;
-  final Decimal? rate;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bsText = totalBs == null ? '—' : 'Bs ${formatVeDecimal(totalBs!)}';
-    final rateText = rate == null ? '—' : '@ ${formatVeDecimal(rate!)}';
-
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              tag,
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  keepTogether(bsText),
-                  style: AhorraTheme.money(
-                    theme.textTheme.bodyMedium,
-                  )?.copyWith(fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            keepTogether(rateText),
-            style: AhorraTheme.money(
-              theme.textTheme.bodyMedium,
-            )?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
         ],
       ),
     );
