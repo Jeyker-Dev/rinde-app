@@ -21,7 +21,7 @@ Objetivo: crear metas de ahorro en USD y registrar aportes en USD o Bs, leyendo 
 | T0 | S9 | pendiente (repo `ahorra-api`) | pendiente | — |
 | T1 | S4, S5, S7, S8 | Antigravity | hecha (`flutter analyze` sin issues, 194 tests en verde) | `6156cff` |
 | T2 | S4, S2, S7 | Antigravity | hecha (`flutter analyze` sin issues, 205 tests en verde) | `a64b5d1` |
-| T3 | S2, S7 | pendiente | pendiente | — |
+| T3 | S2, S7 | Antigravity | hecha (`flutter analyze` sin issues, 218 tests en verde) | `997caa3` |
 | T4 | S2, S3, S5 | pendiente | pendiente | — |
 | T5 | S2, S3, S4, S6 | pendiente | pendiente | — |
 
