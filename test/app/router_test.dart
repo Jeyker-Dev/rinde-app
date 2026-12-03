@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ahorra_app/app/app.dart';
 import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
@@ -14,6 +16,7 @@ import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dar
 import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:ahorra_app/features/goals/domain/goal_contribution.dart';
 import 'package:ahorra_app/features/goals/domain/goals_repository.dart';
+import 'package:ahorra_app/features/goals/presentation/create_goal_screen.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rates_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -139,8 +142,17 @@ class _RouterFakeExpensesRepository implements ExpensesRepository {
 }
 
 class _RouterFakeGoalsRepository implements GoalsRepository {
+  _RouterFakeGoalsRepository([List<Goal> initialGoals = const []])
+    : _goals = [...initialGoals];
+
+  final List<Goal> _goals;
+  final _goalsController = StreamController<List<Goal>>.broadcast();
+
   @override
-  Stream<List<Goal>> watchActiveGoals() => Stream.value(const []);
+  Stream<List<Goal>> watchActiveGoals() async* {
+    yield List.unmodifiable(_goals);
+    yield* _goalsController.stream;
+  }
 
   @override
   Stream<List<GoalContribution>> watchActiveContributions() =>
@@ -157,7 +169,22 @@ class _RouterFakeGoalsRepository implements GoalsRepository {
     required Decimal targetUsd,
     DateTime? targetDate,
     String? note,
-  }) => throw UnimplementedError();
+  }) async {
+    final now = DateTime.utc(2026, 11, 25);
+    final goal = Goal(
+      id: 'goal-${_goals.length + 1}',
+      name: name,
+      kind: kind,
+      targetUsd: targetUsd,
+      targetDate: targetDate,
+      note: note,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _goals.add(goal);
+    _goalsController.add(List.unmodifiable(_goals));
+    return goal;
+  }
 
   @override
   Future<GoalContribution> addContribution({
@@ -167,6 +194,10 @@ class _RouterFakeGoalsRepository implements GoalsRepository {
     required DateTime contributedOn,
     String? note,
   }) => throw UnimplementedError();
+
+  void dispose() {
+    _goalsController.close();
+  }
 }
 
 class _RouterFakeSyncEngine implements SyncEngine {
@@ -852,4 +883,118 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Create a 4-digit PIN'), findsNothing);
   });
+
+  testWidgets(
+    'Create goal button on empty /goals opens /goals/new full-screen and saves back to list',
+    (tester) async {
+      final goalsRepository = _RouterFakeGoalsRepository();
+      addTearDown(goalsRepository.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(goalsRepository),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Create goal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('New goal'), findsOneWidget);
+      expect(find.byKey(CreateGoalScreen.nameFieldKey), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.enterText(
+        find.byKey(CreateGoalScreen.nameFieldKey),
+        'Emergency fund',
+      );
+      await tester.tap(find.text('Savings'));
+      await tester.enterText(
+        find.byKey(CreateGoalScreen.targetFieldKey),
+        '500,00',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Save goal'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save goal'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Emergency fund'), findsOneWidget);
+      expect(find.text('Savings'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'New goal button on populated /goals opens /goals/new full-screen',
+    (tester) async {
+      final goalsRepository = _RouterFakeGoalsRepository([
+        Goal(
+          id: 'goal-1',
+          name: 'Emergency fund',
+          kind: GoalKind.savings,
+          targetUsd: Decimal.parse('500.00'),
+          createdAt: DateTime.utc(2026, 11, 25),
+          updatedAt: DateTime.utc(2026, 11, 25),
+        ),
+      ]);
+      addTearDown(goalsRepository.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(goalsRepository),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'New goal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('New goal'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Save goal'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
 }

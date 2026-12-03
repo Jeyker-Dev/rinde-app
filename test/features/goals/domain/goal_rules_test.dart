@@ -111,6 +111,53 @@ void main() {
     });
   });
 
+  group('parseGoalTargetUsd', () {
+    test(
+      'parses es-VE and dot-decimal targets into positive 2-decimal Decimal',
+      () {
+        expect(parseGoalTargetUsd('1500'), Decimal.parse('1500.00'));
+        expect(parseGoalTargetUsd('1500,5'), Decimal.parse('1500.50'));
+        expect(parseGoalTargetUsd('1.500,25'), Decimal.parse('1500.25'));
+        expect(parseGoalTargetUsd('250.75'), Decimal.parse('250.75'));
+      },
+    );
+
+    test('rejects blank, zero, negative, and malformed target inputs', () {
+      expect(
+        () => parseGoalTargetUsd(''),
+        throwsA(isA<InvalidGoalTargetException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('   '),
+        throwsA(isA<InvalidGoalTargetException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('0'),
+        throwsA(isA<InvalidGoalTargetException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('0,00'),
+        throwsA(isA<InvalidGoalTargetException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('-50'),
+        throwsA(isA<InvalidGoalTargetException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('abc'),
+        throwsA(isA<InvalidGoalTargetFormatException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('10,123'),
+        throwsA(isA<InvalidGoalTargetFormatException>()),
+      );
+      expect(
+        () => parseGoalTargetUsd('10.123'),
+        throwsA(isA<InvalidGoalTargetFormatException>()),
+      );
+    });
+  });
+
   group('note validation', () {
     test('normalizes blank notes to null and enforces 500-char limit', () {
       expect(normalizeGoalNote(null), isNull);

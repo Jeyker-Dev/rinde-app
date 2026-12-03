@@ -8,6 +8,8 @@ const goalNoteMaxLength = 500;
 const goalAmountScale = 2;
 const _divisionScale = 20;
 final Decimal _half = Decimal.parse('0.5');
+final RegExp _veGroupedInteger = RegExp(r'^\d{1,3}(\.\d{3})*$');
+final RegExp _plainDigits = RegExp(r'^\d+$');
 
 /// Trims [rawName] and validates its length is within 1..50 characters.
 String normalizeGoalName(String rawName) {
@@ -17,6 +19,84 @@ String normalizeGoalName(String rawName) {
     throw const InvalidGoalNameException();
   }
   return trimmed;
+}
+
+/// Parses user-entered `es-VE` (or dot-decimal) USD target text into a positive
+/// 2-decimal [Decimal].
+Decimal parseGoalTargetUsd(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.startsWith('-')) {
+    throw const InvalidGoalTargetException();
+  }
+
+  final normalized = _normalizeVeDecimalInput(trimmed);
+  final parsed = Decimal.tryParse(normalized);
+  if (parsed == null) {
+    throw const InvalidGoalTargetFormatException();
+  }
+  return normalizeGoalTargetUsd(parsed);
+}
+
+String _normalizeVeDecimalInput(String input) {
+  final unsigned = input.startsWith('+') ? input.substring(1) : input;
+  if (unsigned.isEmpty) {
+    throw const InvalidGoalTargetFormatException();
+  }
+
+  final commaCount = ','.allMatches(unsigned).length;
+  if (commaCount > 1) {
+    throw const InvalidGoalTargetFormatException();
+  }
+
+  if (commaCount == 1) {
+    final parts = unsigned.split(',');
+    final integerPart = parts[0];
+    final fractionPart = parts[1];
+    if (fractionPart.isEmpty || !_plainDigits.hasMatch(fractionPart)) {
+      throw const InvalidGoalTargetFormatException();
+    }
+    if (fractionPart.length > goalAmountScale) {
+      throw const InvalidGoalTargetFormatException();
+    }
+    final cleanInt = _stripThousandsDots(integerPart);
+    return '$cleanInt.$fractionPart';
+  }
+
+  final dotCount = '.'.allMatches(unsigned).length;
+  if (dotCount == 0) {
+    if (!_plainDigits.hasMatch(unsigned)) {
+      throw const InvalidGoalTargetFormatException();
+    }
+    return unsigned;
+  }
+
+  if (dotCount > 1) {
+    if (!_veGroupedInteger.hasMatch(unsigned)) {
+      throw const InvalidGoalTargetFormatException();
+    }
+    return unsigned.replaceAll('.', '');
+  }
+
+  final parts = unsigned.split('.');
+  final integerPart = parts[0];
+  final fractionPart = parts[1];
+  if (!_plainDigits.hasMatch(integerPart) ||
+      fractionPart.isEmpty ||
+      !_plainDigits.hasMatch(fractionPart) ||
+      fractionPart.length > goalAmountScale) {
+    throw const InvalidGoalTargetFormatException();
+  }
+  return '$integerPart.$fractionPart';
+}
+
+String _stripThousandsDots(String integerPart) {
+  if (_plainDigits.hasMatch(integerPart)) {
+    return integerPart;
+  }
+  if (_veGroupedInteger.hasMatch(integerPart)) {
+    return integerPart.replaceAll('.', '');
+  }
+  throw const InvalidGoalTargetFormatException();
 }
 
 /// Validates that [amount] is strictly positive and rounds half-even to 2 decimals.

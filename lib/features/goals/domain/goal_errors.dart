@@ -6,10 +6,21 @@ final class InvalidGoalNameException extends BusinessRuleException {
     : super('Goal name must be between 1 and 50 characters.');
 }
 
+/// Thrown when a goal is submitted without selecting savings or investment.
+final class MissingGoalKindException extends BusinessRuleException {
+  const MissingGoalKindException() : super('Select a goal type.');
+}
+
 /// Thrown when a goal target_usd is zero, negative, or rounds to zero at 2 decimals.
 final class InvalidGoalTargetException extends BusinessRuleException {
   const InvalidGoalTargetException()
     : super('Goal target amount must be greater than zero.');
+}
+
+/// Thrown when a goal target_usd text cannot be parsed as a 2-decimal number.
+final class InvalidGoalTargetFormatException extends BusinessRuleException {
+  const InvalidGoalTargetFormatException()
+    : super('Enter a valid target amount.');
 }
 
 /// Thrown when a goal note exceeds the 500-character limit.
