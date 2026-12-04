@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _unexpectedSaveGoalErrorMessage = 'Could not save goal. Try again.';
+const _unexpectedSaveContributionErrorMessage =
+    'Could not save contribution. Try again.';
 
 /// Current exchange-rate snapshot needed by the Goals screen without coupling
 /// `features/goals` to `features/rates`.
@@ -112,6 +114,11 @@ String mapGoalValidationError(BusinessRuleException exception) {
     InvalidGoalTargetFormatException() =>
       'Enter a valid USD amount (up to 2 decimals).',
     InvalidGoalNoteException() => 'Note must be at most 500 characters.',
+    InvalidContributionAmountException() => 'Amount must be greater than zero.',
+    InvalidContributionAmountFormatException() =>
+      'Enter a valid amount (up to 2 decimals).',
+    InvalidContributionNoteException() =>
+      'Note must be at most 500 characters.',
     _ => exception.message,
   };
 }
@@ -279,3 +286,226 @@ final createGoalControllerProvider =
     NotifierProvider.autoDispose<CreateGoalController, CreateGoalState>(
       CreateGoalController.new,
     );
+
+/// Submission status for adding a goal contribution.
+enum AddContributionStatus { idle, saving, error, success }
+
+/// Initialization arguments for [addContributionControllerProvider].
+typedef AddContributionInitArgs = ({
+  String goalId,
+  Decimal? bcvRate,
+  DateTime today,
+});
+
+/// Immutable form state for adding a deposit contribution to a goal.
+@immutable
+class AddContributionState {
+  const AddContributionState({
+    required this.goalId,
+    required this.amountText,
+    required this.currency,
+    required this.contributedOn,
+    required this.noteText,
+    required this.bcvRate,
+    required this.amountError,
+    required this.noteError,
+    required this.status,
+    required this.submitError,
+  });
+
+  final String goalId;
+  final String amountText;
+  final GoalCurrency currency;
+  final DateTime contributedOn;
+  final String noteText;
+  final Decimal? bcvRate;
+  final String? amountError;
+  final String? noteError;
+  final AddContributionStatus status;
+  final String? submitError;
+
+  bool get isSaving => status == AddContributionStatus.saving;
+
+  bool get hasBcvRate => bcvRate != null && bcvRate! > Decimal.zero;
+
+  bool get isMissingRequiredRate => currency == GoalCurrency.ves && !hasBcvRate;
+
+  bool get canSave => !isSaving && !isMissingRequiredRate;
+
+  /// USD equivalent calculated solely from the stored BCV rate when valid.
+  Decimal? get convertedUsdPreview {
+    if (currency != GoalCurrency.ves || !hasBcvRate) return null;
+    try {
+      final parsed = parseContributionAmount(amountText);
+      return divideHalfEven(parsed, bcvRate!, scale: goalAmountScale);
+    } on BusinessRuleException {
+      return null;
+    }
+  }
+
+  AddContributionState copyWith({
+    String? amountText,
+    GoalCurrency? currency,
+    DateTime? contributedOn,
+    String? noteText,
+    Decimal? Function()? bcvRate,
+    String? Function()? amountError,
+    String? Function()? noteError,
+    AddContributionStatus? status,
+    String? Function()? submitError,
+  }) {
+    return AddContributionState(
+      goalId: goalId,
+      amountText: amountText ?? this.amountText,
+      currency: currency ?? this.currency,
+      contributedOn: contributedOn ?? this.contributedOn,
+      noteText: noteText ?? this.noteText,
+      bcvRate: bcvRate != null ? bcvRate() : this.bcvRate,
+      amountError: amountError != null ? amountError() : this.amountError,
+      noteError: noteError != null ? noteError() : this.noteError,
+      status: status ?? this.status,
+      submitError: submitError != null ? submitError() : this.submitError,
+    );
+  }
+}
+
+/// Manages validation and persistence for recording a goal contribution in Drift.
+class AddContributionController extends Notifier<AddContributionState> {
+  AddContributionController(this._args);
+
+  final AddContributionInitArgs _args;
+
+  @override
+  AddContributionState build() {
+    return AddContributionState(
+      goalId: _args.goalId,
+      amountText: '',
+      currency: GoalCurrency.usd,
+      contributedOn: normalizeGoalCalendarDate(_args.today),
+      noteText: '',
+      bcvRate: _args.bcvRate,
+      amountError: null,
+      noteError: null,
+      status: AddContributionStatus.idle,
+      submitError: null,
+    );
+  }
+
+  void setAmountText(String raw) {
+    state = state.copyWith(
+      amountText: raw,
+      amountError: () => null,
+      status: AddContributionStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  void setCurrency(GoalCurrency currency) {
+    state = state.copyWith(
+      currency: currency,
+      status: AddContributionStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  void setDate(DateTime picked, {required DateTime maxDate}) {
+    final normalizedPicked = normalizeGoalCalendarDate(picked);
+    final normalizedMax = normalizeGoalCalendarDate(maxDate);
+    if (normalizedPicked.isAfter(normalizedMax)) return;
+    state = state.copyWith(
+      contributedOn: normalizedPicked,
+      status: AddContributionStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  void setNoteText(String raw) {
+    state = state.copyWith(
+      noteText: raw,
+      noteError: () => null,
+      status: AddContributionStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  void setBcvRate(Decimal? rate) {
+    state = state.copyWith(bcvRate: () => rate);
+  }
+
+  /// Validates fields and records the deposit contribution through [repository].
+  Future<bool> submit(GoalsRepository repository) async {
+    if (!state.canSave) return false;
+
+    Decimal? parsedAmount;
+    String? amountError;
+    try {
+      parsedAmount = parseContributionAmount(state.amountText);
+    } on BusinessRuleException catch (exception) {
+      amountError = mapGoalValidationError(exception);
+    }
+
+    String? normalizedNote;
+    String? noteError;
+    try {
+      normalizedNote = normalizeContributionNote(state.noteText);
+    } on BusinessRuleException catch (exception) {
+      noteError = mapGoalValidationError(exception);
+    }
+
+    if (amountError != null || noteError != null || parsedAmount == null) {
+      state = state.copyWith(
+        amountError: () => amountError,
+        noteError: () => noteError,
+        status: AddContributionStatus.idle,
+        submitError: () => null,
+      );
+      return false;
+    }
+
+    state = state.copyWith(
+      amountError: () => null,
+      noteError: () => null,
+      status: AddContributionStatus.saving,
+      submitError: () => null,
+    );
+
+    try {
+      await repository.addContribution(
+        goalId: state.goalId,
+        amount: parsedAmount,
+        currency: state.currency,
+        contributedOn: state.contributedOn,
+        note: normalizedNote,
+      );
+      state = state.copyWith(status: AddContributionStatus.success);
+      return true;
+    } on BusinessRuleException catch (exception) {
+      state = state.copyWith(
+        status: AddContributionStatus.error,
+        submitError: () => mapGoalValidationError(exception),
+      );
+      return false;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'add contribution controller',
+        ),
+      );
+      state = state.copyWith(
+        status: AddContributionStatus.error,
+        submitError: () => _unexpectedSaveContributionErrorMessage,
+      );
+      return false;
+    }
+  }
+}
+
+/// Provides form state and validation for adding a goal contribution.
+final addContributionControllerProvider = NotifierProvider.autoDispose
+    .family<
+      AddContributionController,
+      AddContributionState,
+      AddContributionInitArgs
+    >(AddContributionController.new);

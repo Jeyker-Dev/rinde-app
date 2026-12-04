@@ -35,6 +35,13 @@ final class InvalidContributionAmountException extends BusinessRuleException {
     : super('Contribution amount must be greater than zero.');
 }
 
+/// Thrown when a contribution amount text cannot be parsed as a 2-decimal number.
+final class InvalidContributionAmountFormatException
+    extends BusinessRuleException {
+  const InvalidContributionAmountFormatException()
+    : super('Enter a valid contribution amount.');
+}
+
 /// Thrown when a contribution note exceeds the 500-character limit.
 final class InvalidContributionNoteException extends BusinessRuleException {
   const InvalidContributionNoteException()

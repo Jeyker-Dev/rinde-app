@@ -158,6 +158,47 @@ void main() {
     });
   });
 
+  group('parseContributionAmount', () {
+    test(
+      'parses es-VE and dot-decimal amounts into positive 2-decimal Decimal',
+      () {
+        expect(parseContributionAmount('100'), Decimal.parse('100.00'));
+        expect(parseContributionAmount('1.000,5'), Decimal.parse('1000.50'));
+        expect(parseContributionAmount('25.75'), Decimal.parse('25.75'));
+      },
+    );
+
+    test(
+      'rejects blank, zero, negative, and malformed contribution inputs',
+      () {
+        expect(
+          () => parseContributionAmount(''),
+          throwsA(isA<InvalidContributionAmountException>()),
+        );
+        expect(
+          () => parseContributionAmount('   '),
+          throwsA(isA<InvalidContributionAmountException>()),
+        );
+        expect(
+          () => parseContributionAmount('0'),
+          throwsA(isA<InvalidContributionAmountException>()),
+        );
+        expect(
+          () => parseContributionAmount('-10'),
+          throwsA(isA<InvalidContributionAmountException>()),
+        );
+        expect(
+          () => parseContributionAmount('abc'),
+          throwsA(isA<InvalidContributionAmountFormatException>()),
+        );
+        expect(
+          () => parseContributionAmount('10,123'),
+          throwsA(isA<InvalidContributionAmountFormatException>()),
+        );
+      },
+    );
+  });
+
   group('note validation', () {
     test('normalizes blank notes to null and enforces 500-char limit', () {
       expect(normalizeGoalNote(null), isNull);

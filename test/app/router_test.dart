@@ -142,11 +142,17 @@ class _RouterFakeExpensesRepository implements ExpensesRepository {
 }
 
 class _RouterFakeGoalsRepository implements GoalsRepository {
-  _RouterFakeGoalsRepository([List<Goal> initialGoals = const []])
-    : _goals = [...initialGoals];
+  _RouterFakeGoalsRepository([
+    List<Goal> initialGoals = const [],
+    List<GoalContribution> initialContributions = const [],
+  ]) : _goals = [...initialGoals],
+       _contributions = [...initialContributions];
 
   final List<Goal> _goals;
+  final List<GoalContribution> _contributions;
   final _goalsController = StreamController<List<Goal>>.broadcast();
+  final _contributionsController =
+      StreamController<List<GoalContribution>>.broadcast();
 
   @override
   Stream<List<Goal>> watchActiveGoals() async* {
@@ -155,12 +161,15 @@ class _RouterFakeGoalsRepository implements GoalsRepository {
   }
 
   @override
-  Stream<List<GoalContribution>> watchActiveContributions() =>
-      Stream.value(const []);
+  Stream<List<GoalContribution>> watchActiveContributions() async* {
+    yield List.unmodifiable(_contributions);
+    yield* _contributionsController.stream;
+  }
 
   @override
-  Stream<List<GoalContribution>> watchContributions(String goalId) =>
-      Stream.value(const []);
+  Stream<List<GoalContribution>> watchContributions(String goalId) async* {
+    yield _contributions.where((c) => c.goalId == goalId).toList();
+  }
 
   @override
   Future<Goal> createGoal({
@@ -193,10 +202,31 @@ class _RouterFakeGoalsRepository implements GoalsRepository {
     required GoalCurrency currency,
     required DateTime contributedOn,
     String? note,
-  }) => throw UnimplementedError();
+  }) async {
+    final now = DateTime.utc(2026, 11, 25);
+    final contribution = GoalContribution(
+      id: 'contrib-${_contributions.length + 1}',
+      goalId: goalId,
+      kind: GoalContributionKind.deposit,
+      amount: amount,
+      currency: currency,
+      contributedOn: contributedOn,
+      note: note,
+      bcvRateValue: Decimal.parse('220.00'),
+      bcvRateDate: now,
+      usdtRateValue: Decimal.parse('250.00'),
+      usdtRateDate: now,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _contributions.add(contribution);
+    _contributionsController.add(List.unmodifiable(_contributions));
+    return contribution;
+  }
 
   void dispose() {
     _goalsController.close();
+    _contributionsController.close();
   }
 }
 
@@ -995,6 +1025,86 @@ void main() {
       expect(find.text('New goal'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Save goal'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Add contribution button on /goals opens sheet with goal name and updates card on save',
+    (tester) async {
+      final goalsRepository = _RouterFakeGoalsRepository([
+        Goal(
+          id: 'goal-1',
+          name: 'Emergency fund',
+          kind: GoalKind.savings,
+          targetUsd: Decimal.parse('400.00'),
+          createdAt: DateTime.utc(2026, 11, 25),
+          updatedAt: DateTime.utc(2026, 11, 25),
+        ),
+      ]);
+      addTearDown(goalsRepository.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(goalsRepository),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+
+      final addContributionFinder = find.widgetWithText(
+        TextButton,
+        'Add contribution',
+      );
+      await tester.ensureVisible(addContributionFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(addContributionFinder);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Add contribution'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Emergency fund'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('add_contribution_amount_field')),
+        '100',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save contribution'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('\$ 100,00 of \$ 400,00'), findsOneWidget);
+      expect(find.text('25,0\u00A0%'), findsOneWidget);
     },
   );
 }

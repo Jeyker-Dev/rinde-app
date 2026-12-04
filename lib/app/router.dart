@@ -10,6 +10,7 @@ import 'package:ahorra_app/features/expenses/domain/expense_rules.dart';
 import 'package:ahorra_app/features/expenses/presentation/add_expense_screen.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_providers.dart';
 import 'package:ahorra_app/features/expenses/presentation/expenses_screen.dart';
+import 'package:ahorra_app/features/goals/presentation/add_contribution_sheet.dart';
 import 'package:ahorra_app/features/goals/presentation/create_goal_screen.dart';
 import 'package:ahorra_app/features/goals/presentation/goals_screen.dart';
 import 'package:ahorra_app/features/home/presentation/home_screen.dart';
@@ -266,11 +267,22 @@ class _GoalsContainer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final repository = ref.watch(goalsRepositoryProvider);
+    final rates = ref.watch(goalsRatesProvider);
+    final today = caracasToday(ref.watch(currentTimeProvider));
+
     return GoalsScreen(
-      repository: ref.watch(goalsRepositoryProvider),
-      rates: ref.watch(goalsRatesProvider),
+      repository: repository,
+      rates: rates,
       onOpenRates: () => context.push(AppRoutes.rates),
       onCreateGoal: () => context.push(AppRoutes.createGoal),
+      onAddContribution: (goal) => showAddContributionSheet(
+        context: context,
+        goal: goal,
+        repository: repository,
+        rates: rates,
+        today: today,
+      ),
       onRefresh: ref.watch(syncTriggerProvider),
     );
   }

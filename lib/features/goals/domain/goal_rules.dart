@@ -23,29 +23,53 @@ String normalizeGoalName(String rawName) {
 
 /// Parses user-entered `es-VE` (or dot-decimal) USD target text into a positive
 /// 2-decimal [Decimal].
-Decimal parseGoalTargetUsd(String raw) {
+Decimal parseGoalTargetUsd(String raw) => _parsePositiveMoneyInput(
+  raw,
+  onInvalid: () => const InvalidGoalTargetException(),
+  onInvalidFormat: () => const InvalidGoalTargetFormatException(),
+);
+
+/// Parses user-entered `es-VE` (or dot-decimal) contribution amount text into a
+/// positive 2-decimal [Decimal].
+Decimal parseContributionAmount(String raw) => _parsePositiveMoneyInput(
+  raw,
+  onInvalid: () => const InvalidContributionAmountException(),
+  onInvalidFormat: () => const InvalidContributionAmountFormatException(),
+);
+
+Decimal _parsePositiveMoneyInput(
+  String raw, {
+  required BusinessRuleException Function() onInvalid,
+  required BusinessRuleException Function() onInvalidFormat,
+}) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty || trimmed.startsWith('-')) {
-    throw const InvalidGoalTargetException();
+    throw onInvalid();
   }
 
-  final normalized = _normalizeVeDecimalInput(trimmed);
+  final normalized = _normalizeVeDecimalInput(
+    trimmed,
+    onInvalidFormat: onInvalidFormat,
+  );
   final parsed = Decimal.tryParse(normalized);
   if (parsed == null) {
-    throw const InvalidGoalTargetFormatException();
+    throw onInvalidFormat();
   }
-  return normalizeGoalTargetUsd(parsed);
+  return _normalizePositiveMoney(parsed, onInvalid: onInvalid);
 }
 
-String _normalizeVeDecimalInput(String input) {
+String _normalizeVeDecimalInput(
+  String input, {
+  required BusinessRuleException Function() onInvalidFormat,
+}) {
   final unsigned = input.startsWith('+') ? input.substring(1) : input;
   if (unsigned.isEmpty) {
-    throw const InvalidGoalTargetFormatException();
+    throw onInvalidFormat();
   }
 
   final commaCount = ','.allMatches(unsigned).length;
   if (commaCount > 1) {
-    throw const InvalidGoalTargetFormatException();
+    throw onInvalidFormat();
   }
 
   if (commaCount == 1) {
@@ -53,26 +77,29 @@ String _normalizeVeDecimalInput(String input) {
     final integerPart = parts[0];
     final fractionPart = parts[1];
     if (fractionPart.isEmpty || !_plainDigits.hasMatch(fractionPart)) {
-      throw const InvalidGoalTargetFormatException();
+      throw onInvalidFormat();
     }
     if (fractionPart.length > goalAmountScale) {
-      throw const InvalidGoalTargetFormatException();
+      throw onInvalidFormat();
     }
-    final cleanInt = _stripThousandsDots(integerPart);
+    final cleanInt = _stripThousandsDots(
+      integerPart,
+      onInvalidFormat: onInvalidFormat,
+    );
     return '$cleanInt.$fractionPart';
   }
 
   final dotCount = '.'.allMatches(unsigned).length;
   if (dotCount == 0) {
     if (!_plainDigits.hasMatch(unsigned)) {
-      throw const InvalidGoalTargetFormatException();
+      throw onInvalidFormat();
     }
     return unsigned;
   }
 
   if (dotCount > 1) {
     if (!_veGroupedInteger.hasMatch(unsigned)) {
-      throw const InvalidGoalTargetFormatException();
+      throw onInvalidFormat();
     }
     return unsigned.replaceAll('.', '');
   }
@@ -84,19 +111,22 @@ String _normalizeVeDecimalInput(String input) {
       fractionPart.isEmpty ||
       !_plainDigits.hasMatch(fractionPart) ||
       fractionPart.length > goalAmountScale) {
-    throw const InvalidGoalTargetFormatException();
+    throw onInvalidFormat();
   }
   return '$integerPart.$fractionPart';
 }
 
-String _stripThousandsDots(String integerPart) {
+String _stripThousandsDots(
+  String integerPart, {
+  required BusinessRuleException Function() onInvalidFormat,
+}) {
   if (_plainDigits.hasMatch(integerPart)) {
     return integerPart;
   }
   if (_veGroupedInteger.hasMatch(integerPart)) {
     return integerPart.replaceAll('.', '');
   }
-  throw const InvalidGoalTargetFormatException();
+  throw onInvalidFormat();
 }
 
 /// Validates that [amount] is strictly positive and rounds half-even to 2 decimals.
