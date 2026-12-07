@@ -9,7 +9,7 @@ import 'package:drift/drift.dart';
 /// is never saved without its pending upload (or the other way around).
 class SyncQueue {
   SyncQueue(this._database, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+    : _now = now ?? DateTime.now;
 
   final AppDatabase _database;
   final DateTime Function() _now;
@@ -22,31 +22,46 @@ class SyncQueue {
     required Map<String, dynamic> payload,
   }) async {
     final encoded = jsonEncode(payload);
-    final replaced = await (_database.update(_database.syncOutbox)
-          ..where(
-            (t) =>
-                t.entity.equals(entity) &
-                t.entityId.equals(id) &
-                t.operation.equals(_upsert),
-          ))
-        .write(
-      SyncOutboxCompanion(
-        payload: Value(encoded),
-        attempts: const Value(0),
-        nextAttemptAt: const Value(null),
-        lastError: const Value(null),
-      ),
-    );
+    final replaced =
+        await (_database.update(_database.syncOutbox)..where(
+              (t) =>
+                  t.entity.equals(entity) &
+                  t.entityId.equals(id) &
+                  t.operation.equals(_upsert),
+            ))
+            .write(
+              SyncOutboxCompanion(
+                payload: Value(encoded),
+                attempts: const Value(0),
+                nextAttemptAt: const Value(null),
+                lastError: const Value(null),
+              ),
+            );
     if (replaced > 0) return;
     await _insert(entity, id, _upsert, encoded);
   }
 
-  /// Queues a DELETE.
-  Future<void> enqueueDelete({required String entity, required String id}) =>
-      _insert(entity, id, _delete, '{}');
+  /// Queues a DELETE, storing `'{}'` when [payload] is omitted.
+  Future<void> enqueueDelete({
+    required String entity,
+    required String id,
+    Map<String, dynamic>? payload,
+  }) => _insert(
+    entity,
+    id,
+    _delete,
+    payload == null ? '{}' : jsonEncode(payload),
+  );
 
-  Future<void> _insert(String entity, String id, String operation, String payload) {
-    return _database.into(_database.syncOutbox).insert(
+  Future<void> _insert(
+    String entity,
+    String id,
+    String operation,
+    String payload,
+  ) {
+    return _database
+        .into(_database.syncOutbox)
+        .insert(
           SyncOutboxCompanion.insert(
             entity: entity,
             entityId: id,

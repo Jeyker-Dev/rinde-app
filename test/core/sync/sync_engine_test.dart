@@ -65,6 +65,33 @@ class RecordingHandler implements SyncEntityHandler {
       applied.add(row);
 }
 
+class _NestedRecordingHandler implements OutboxPathSyncEntityHandler {
+  _NestedRecordingHandler(this.entity, this.changesKey);
+
+  @override
+  final String entity;
+  @override
+  final String changesKey;
+
+  @override
+  String resourcePath(String id) => throw UnsupportedError('Use nested path');
+
+  @override
+  Future<String> resolveResourcePath(
+    String id,
+    Map<String, dynamic> payload,
+  ) async {
+    final listId = payload['list_id'];
+    if (listId is! String || listId.isEmpty) {
+      throw StateError('Missing list_id for $entity $id in payload.');
+    }
+    return '/shopping/lists/$listId/items/$id';
+  }
+
+  @override
+  Future<void> applyServerRow(Map<String, dynamic> row) async {}
+}
+
 void main() {
   late AppDatabase db;
   late FakeSyncApi api;
@@ -220,6 +247,66 @@ void main() {
 
       expect(await outbox(), isEmpty);
     });
+
+    test(
+      'delete row decodes payload for nested OutboxPathSyncEntityHandler',
+      () async {
+        final itemHandler = _NestedRecordingHandler(
+          'shopping_list_item',
+          'shopping_list_items',
+        );
+        final nestedEngine = SyncEngine(
+          database: db,
+          api: api,
+          handlers: [categories, expenses, itemHandler],
+          now: () => now,
+        );
+        await queue.enqueueDelete(
+          entity: 'shopping_list_item',
+          id: 'item-1',
+          payload: {'list_id': 'list-9'},
+        );
+        api.script['DELETE /shopping/lists/list-9/items/item-1'] =
+            const SyncResponse(204, {});
+
+        final result = await nestedEngine.sync();
+
+        expect(result.pushed, 1);
+        expect(api.calls, [
+          'DELETE /shopping/lists/list-9/items/item-1',
+          'GET /sync/changes',
+        ]);
+        expect(await outbox(), isEmpty);
+      },
+    );
+
+    test(
+      'top-level delete with empty payload still calls top-level path',
+      () async {
+        final listHandler = RecordingHandler(
+          'shopping_list',
+          'shopping_lists',
+          '/shopping/lists',
+        );
+        final topLevelEngine = SyncEngine(
+          database: db,
+          api: api,
+          handlers: [categories, expenses, listHandler],
+          now: () => now,
+        );
+        await queue.enqueueDelete(entity: 'expense', id: 'e1');
+        await queue.enqueueDelete(entity: 'shopping_list', id: 'list-1');
+
+        final result = await topLevelEngine.sync();
+
+        expect(result.pushed, 2);
+        expect(api.calls.take(2), [
+          'DELETE /expenses/e1',
+          'DELETE /shopping/lists/list-1',
+        ]);
+        expect(await outbox(), isEmpty);
+      },
+    );
 
     test('overlapping sync calls share one run', () async {
       await queue.enqueueUpsert(entity: 'expense', id: 'e1', payload: {});

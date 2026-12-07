@@ -126,9 +126,7 @@ class SyncEngine {
   Future<bool> _push(SyncOutboxRow row) async {
     final handler = _handlerFor(row.entity);
     final isDelete = row.operation == 'delete';
-    final decodedPayload = isDelete
-        ? const <String, dynamic>{}
-        : jsonDecode(row.payload) as Map<String, dynamic>;
+    final decodedPayload = jsonDecode(row.payload) as Map<String, dynamic>;
     final path = handler is OutboxPathSyncEntityHandler
         ? await handler.resolveResourcePath(row.entityId, decodedPayload)
         : handler.resourcePath(row.entityId);

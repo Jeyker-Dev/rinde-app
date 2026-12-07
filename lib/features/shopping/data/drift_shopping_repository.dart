@@ -196,6 +196,7 @@ class DriftShoppingRepository implements ShoppingRepository {
         entity: shoppingListItemSyncEntity,
         id: id,
         payload: shoppingListItemUpsertPayload(
+          listId: listId,
           productId: productId,
           quantity: normalizedQuantity,
         ),

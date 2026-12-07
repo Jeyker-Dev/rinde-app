@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
@@ -164,6 +165,7 @@ void main() {
         expect(queued[2].entityId, item.id);
         expect(queued[2].operation, 'upsert');
         expect(jsonDecode(queued[2].payload), {
+          'list_id': list.id,
           'product_id': product.id,
           'quantity': '1.500',
         });
@@ -230,5 +232,22 @@ void main() {
       final visible = await repository.watchOpenLists().first;
       expect(visible.map((l) => l.id), [open.id]);
     });
+
+    test(
+      'shoppingListItemUpsertPayload includes list_id alongside product_id and quantity',
+      () {
+        final payload = shoppingListItemUpsertPayload(
+          listId: 'list-123',
+          productId: 'prod-456',
+          quantity: Decimal.parse('2.5'),
+        );
+
+        expect(payload, {
+          'list_id': 'list-123',
+          'product_id': 'prod-456',
+          'quantity': '2.500',
+        });
+      },
+    );
   });
 }

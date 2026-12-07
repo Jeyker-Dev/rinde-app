@@ -155,7 +155,10 @@ class ShoppingListItemSyncHandler implements OutboxPathSyncEntityHandler {
     final listId =
         existing?.listId ?? (payloadListId is String ? payloadListId : null);
     if (listId == null || listId.isEmpty) {
-      throw StateError('Missing list_id for shopping list item $id.');
+      throw StateError(
+        'Missing list_id for shopping list item $id '
+        '(checked shopping_list_items table and outbox payload).',
+      );
     }
     return resourcePathFor(listId: listId, itemId: id);
   }

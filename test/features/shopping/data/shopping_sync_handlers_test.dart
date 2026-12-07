@@ -3,6 +3,7 @@ import 'package:ahorra_app/core/sync/sync_api.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_sync_handlers.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:decimal/decimal.dart';
@@ -380,6 +381,145 @@ void main() {
       expect(await db.select(db.shoppingLists).get(), hasLength(2));
       expect(await db.select(db.shoppingListItems).get(), hasLength(2));
       expect(await db.select(db.productPrices).get(), hasLength(1));
+    },
+  );
+
+  test(
+    'pushes queued shopping item delete using list_id from payload after local row removal',
+    () async {
+      final now = DateTime.utc(2026, 12, 7, 12);
+      final queue = SyncQueue(db, now: () => now);
+      await queue.enqueueDelete(
+        entity: shoppingListItemSyncEntity,
+        id: 'item-removed',
+        payload: {'list_id': 'list-42'},
+      );
+
+      final api = _FakeSyncApi();
+      final engine = SyncEngine(
+        database: db,
+        api: api,
+        handlers: [productHandler, listHandler, itemHandler, priceHandler],
+        now: () => now,
+      );
+
+      final result = await engine.sync();
+
+      expect(result.offline, isFalse);
+      expect(result.pushed, 1);
+      expect(api.calls, [
+        'DELETE /shopping/lists/list-42/items/item-removed',
+        'GET /sync/changes',
+      ]);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+
+  test(
+    'item added offline then removed locally before sync pushes upsert and delete without StateError',
+    () async {
+      final now = DateTime.utc(2026, 12, 7, 12);
+      final queue = SyncQueue(db, now: () => now);
+      final repository = DriftShoppingRepository(
+        database: db,
+        syncQueue: queue,
+        now: () => now,
+      );
+
+      final product = await repository.createProduct(
+        name: 'Flour',
+        unit: ProductUnit.kg,
+      );
+      final list = await repository.createList(name: 'Market');
+      final item = await repository.addItem(
+        listId: list.id,
+        productId: product.id,
+        quantity: Decimal.parse('2.000'),
+      );
+
+      await (db.delete(
+        db.shoppingListItems,
+      )..where((table) => table.id.equals(item.id))).go();
+      await queue.enqueueDelete(
+        entity: shoppingListItemSyncEntity,
+        id: item.id,
+        payload: {'list_id': list.id},
+      );
+
+      final api = _FakeSyncApi()
+        ..responses['PUT /products/${product.id}'] = SyncResponse(201, {
+          'id': product.id,
+          'name': 'Flour',
+          'unit': 'kg',
+          'last_price': null,
+          'last_price_currency': null,
+          'archived_at': null,
+          'created_at': '2026-12-07T12:00:00Z',
+          'updated_at': '2026-12-07T12:00:00Z',
+        })
+        ..responses['PUT /shopping/lists/${list.id}'] = SyncResponse(201, {
+          'id': list.id,
+          'name': 'Market',
+          'status': 'open',
+          'closed_at': null,
+          'expense_id': null,
+          'deleted_at': null,
+          'created_at': '2026-12-07T12:00:00Z',
+          'updated_at': '2026-12-07T12:00:00Z',
+        })
+        ..responses['PUT /shopping/lists/${list.id}/items/${item.id}'] =
+            SyncResponse(200, {
+              'id': item.id,
+              'list_id': list.id,
+              'product_id': product.id,
+              'quantity': '2.000',
+              'status': 'pending',
+              'bought_price': null,
+              'bought_currency': null,
+              'bought_at': null,
+              'created_at': '2026-12-07T12:00:00Z',
+              'updated_at': '2026-12-07T12:00:00Z',
+            });
+
+      final engine = SyncEngine(
+        database: db,
+        api: api,
+        handlers: [productHandler, listHandler, itemHandler, priceHandler],
+        now: () => now,
+      );
+
+      final result = await engine.sync();
+
+      expect(result.offline, isFalse);
+      expect(result.pushed, 4);
+      expect(api.calls, [
+        'PUT /products/${product.id}',
+        'PUT /shopping/lists/${list.id}',
+        'PUT /shopping/lists/${list.id}/items/${item.id}',
+        'DELETE /shopping/lists/${list.id}/items/${item.id}',
+        'GET /sync/changes',
+      ]);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+
+  test(
+    'resolveResourcePath StateError names both checked sources when list_id is missing',
+    () async {
+      await expectLater(
+        () => itemHandler.resolveResourcePath('missing-item', const {}),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('shopping_list_items'),
+              contains('payload'),
+              contains('missing-item'),
+            ),
+          ),
+        ),
+      );
     },
   );
 }

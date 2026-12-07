@@ -100,12 +100,15 @@ Map<String, dynamic> shoppingListUpsertPayload({required String name}) {
 }
 
 /// Builds the JSON payload expected by
-/// `PUT /shopping/lists/{list_id}/items/{item_id}`.
+/// `PUT /shopping/lists/{list_id}/items/{item_id}` (with `list_id` preserved
+/// for offline path resolution).
 Map<String, dynamic> shoppingListItemUpsertPayload({
+  required String listId,
   required String productId,
   required Decimal quantity,
 }) {
   return {
+    'list_id': listId,
     'product_id': productId,
     'quantity': quantity.toStringAsFixed(shoppingQuantityScale),
   };
