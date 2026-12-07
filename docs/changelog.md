@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07
+
+- **Tablas y sincronización de compras y productos en Drift (Fase 3 T1)**: se agregaron las tablas `products`, `product_prices`, `shopping_lists` y `shopping_list_items` (`schemaVersion` 5, migración desde v4), el dominio puro Dart en `lib/features/shopping/domain/`, `DriftShoppingRepository` y los handlers de sincronización en `core/sync` (`ProductSyncHandler`, `ShoppingListSyncHandler`, `ShoppingListItemSyncHandler` y `ProductPriceSyncHandler` de solo lectura) sin interfaz gráfica ni flujos de compra o cierre todavía (commit `c39f2f7`).
+
 ## 2026-12-03
 
 - **Tablas y sincronización de metas en Drift (Fase 3 T1)**: se agregaron las tablas `goals` y `goal_contributions` (`schemaVersion` 4, migración desde v3), el dominio puro Dart de metas y aportes, `DriftGoalsRepository` y los handlers de sincronización en `core/sync` (`GoalSyncHandler` y `GoalContributionSyncHandler`) sin interfaz gráfica todavía.
