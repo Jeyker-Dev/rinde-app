@@ -90,7 +90,7 @@ void main() {
       final database = AppDatabase(_schemaV3WithExpenseData());
       addTearDown(database.close);
 
-      expect(database.schemaVersion, 4);
+      expect(database.schemaVersion, greaterThanOrEqualTo(4));
 
       final categories = await database
           .select(database.expenseCategories)

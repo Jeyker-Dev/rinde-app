@@ -8,6 +8,8 @@ import 'package:ahorra_app/core/network/api_dio_provider.dart';
 import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
+import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
@@ -107,6 +109,61 @@ void main() {
                   'updated_at': '2026-11-28T11:05:00Z',
                 },
               ],
+              'products': [
+                {
+                  'id': 'prod-1',
+                  'name': 'Rice',
+                  'unit': 'kg',
+                  'last_price': '2.50',
+                  'last_price_currency': 'usd',
+                  'archived_at': null,
+                  'created_at': '2026-11-28T11:10:00Z',
+                  'updated_at': '2026-11-28T11:10:00Z',
+                },
+              ],
+              'shopping_lists': [
+                {
+                  'id': 'list-1',
+                  'name': 'Market',
+                  'status': 'open',
+                  'closed_at': null,
+                  'expense_id': null,
+                  'deleted_at': null,
+                  'created_at': '2026-11-28T11:12:00Z',
+                  'updated_at': '2026-11-28T11:12:00Z',
+                },
+              ],
+              'shopping_list_items': [
+                {
+                  'id': 'item-1',
+                  'list_id': 'list-1',
+                  'product_id': 'prod-1',
+                  'quantity': '2.000',
+                  'status': 'pending',
+                  'bought_price': null,
+                  'bought_currency': null,
+                  'bought_at': null,
+                  'created_at': '2026-11-28T11:13:00Z',
+                  'updated_at': '2026-11-28T11:13:00Z',
+                },
+              ],
+              'product_prices': [
+                {
+                  'id': 'price-1',
+                  'product_id': 'prod-1',
+                  'price': '2.50',
+                  'currency': 'usd',
+                  'recorded_on': '2026-11-28',
+                  'source': 'manual',
+                  'list_item_id': null,
+                  'bcv_rate_value': '220.12345678',
+                  'bcv_rate_date': '2026-11-28',
+                  'usdt_rate_value': '300.50000000',
+                  'usdt_rate_date': '2026-11-28',
+                  'created_at': '2026-11-28T11:10:00Z',
+                  'updated_at': '2026-11-28T11:10:00Z',
+                },
+              ],
               'tombstones': <dynamic>[],
             });
           }
@@ -143,6 +200,18 @@ void main() {
       expect(goals.single.kind, GoalKind.savings);
       expect(contributions.single.id, 'contrib-1');
       expect(contributions.single.bcvRateValue, Decimal.parse('220.12345678'));
+
+      final shoppingRepo = container.read(shoppingRepositoryProvider);
+      final products = await shoppingRepo.watchActiveProducts().first;
+      final lists = await shoppingRepo.watchOpenLists().first;
+      final items = await shoppingRepo.watchListItems('list-1').first;
+
+      expect(products.single.id, 'prod-1');
+      expect(products.single.unit, ProductUnit.kg);
+      expect(lists.single.id, 'list-1');
+      expect(lists.single.status, ShoppingListStatus.open);
+      expect(items.single.id, 'item-1');
+      expect(items.single.quantity, Decimal.parse('2.000'));
     },
   );
 

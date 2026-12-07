@@ -1,0 +1,71 @@
+import 'package:ahorra_app/core/errors/business_rule_exception.dart';
+
+/// Thrown when a product name is blank or outside the 1..80 character limit.
+final class InvalidProductNameException extends BusinessRuleException {
+  const InvalidProductNameException()
+    : super('Product name must be between 1 and 80 characters.');
+}
+
+/// Thrown when a product price is zero, negative, or rounds to zero at 2 decimals.
+final class InvalidProductPriceException extends BusinessRuleException {
+  const InvalidProductPriceException()
+    : super('Product price must be greater than zero.');
+}
+
+/// Thrown when only one of price or currency is provided for a product.
+final class IncompleteProductPriceException extends BusinessRuleException {
+  const IncompleteProductPriceException()
+    : super('Price and currency must be provided together.');
+}
+
+/// Thrown when another product already uses the same name (case-insensitive).
+final class ProductNameTakenException extends BusinessRuleException {
+  const ProductNameTakenException()
+    : super('A product with this name already exists.');
+}
+
+/// Thrown when a referenced product does not exist locally.
+final class ProductNotFoundException extends BusinessRuleException {
+  const ProductNotFoundException() : super('Product not found.');
+}
+
+/// Thrown when an archived product is added to a shopping list.
+final class ProductArchivedException extends BusinessRuleException {
+  const ProductArchivedException()
+    : super('Archived products cannot be added to a shopping list.');
+}
+
+/// Thrown when a shopping list name is blank or outside the 1..80 character limit.
+final class InvalidShoppingListNameException extends BusinessRuleException {
+  const InvalidShoppingListNameException()
+    : super('Shopping list name must be between 1 and 80 characters.');
+}
+
+/// Thrown when a referenced shopping list does not exist locally.
+final class ShoppingListNotFoundException extends BusinessRuleException {
+  const ShoppingListNotFoundException() : super('Shopping list not found.');
+}
+
+/// Thrown when trying to mutate a closed shopping list.
+final class ShoppingListClosedException extends BusinessRuleException {
+  const ShoppingListClosedException()
+    : super('Closed shopping lists cannot be modified.');
+}
+
+/// Thrown when trying to mutate a deleted shopping list.
+final class ShoppingListDeletedException extends BusinessRuleException {
+  const ShoppingListDeletedException()
+    : super('Deleted shopping lists cannot be modified.');
+}
+
+/// Thrown when an item quantity is zero, negative, or rounds to zero at 3 decimals.
+final class InvalidItemQuantityException extends BusinessRuleException {
+  const InvalidItemQuantityException()
+    : super('Quantity must be greater than zero.');
+}
+
+/// Thrown when adding a product that already exists on the same shopping list.
+final class DuplicateListItemException extends BusinessRuleException {
+  const DuplicateListItemException()
+    : super('This product is already in the shopping list.');
+}

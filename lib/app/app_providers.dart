@@ -23,6 +23,12 @@ import 'package:ahorra_app/features/goals/presentation/goals_providers.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rate_calculations.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
+import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/data/shopping_sync_handlers.dart';
+import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,7 +55,8 @@ final syncQueueProvider = Provider<SyncQueue>((ref) {
 });
 
 /// Sync engine pushing queued writes and pulling changes in FK-safe order
-/// (categories before expenses; goals before goal contributions).
+/// (categories before expenses; goals before goal contributions; products and
+/// shopping lists before list items and product prices).
 final syncEngineProvider = Provider<SyncEngine>((ref) {
   final database = ref.watch(appDatabaseProvider);
   return SyncEngine(
@@ -60,6 +67,10 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
       ExpenseSyncHandler(database),
       GoalSyncHandler(database),
       GoalContributionSyncHandler(database),
+      ProductSyncHandler(database),
+      ShoppingListSyncHandler(database),
+      ShoppingListItemSyncHandler(database),
+      ProductPriceSyncHandler(database),
     ],
   );
 });
@@ -240,6 +251,78 @@ class _SyncOnWriteGoalsRepository implements GoalsRepository {
       currency: currency,
       contributedOn: contributedOn,
       note: note,
+    );
+    unawaited(_onWrite());
+    return created;
+  }
+}
+
+/// Offline-first repository for products, shopping lists, and list items.
+final shoppingRepositoryProvider = Provider<ShoppingRepository>((ref) {
+  final inner = DriftShoppingRepository(
+    database: ref.watch(appDatabaseProvider),
+    syncQueue: ref.watch(syncQueueProvider),
+  );
+  return _SyncOnWriteShoppingRepository(
+    inner: inner,
+    onWrite: ref.watch(syncTriggerProvider),
+  );
+});
+
+class _SyncOnWriteShoppingRepository implements ShoppingRepository {
+  _SyncOnWriteShoppingRepository({
+    required ShoppingRepository inner,
+    required Future<void> Function() onWrite,
+  }) : _inner = inner,
+       _onWrite = onWrite;
+
+  final ShoppingRepository _inner;
+  final Future<void> Function() _onWrite;
+
+  @override
+  Stream<List<ShoppingList>> watchOpenLists() => _inner.watchOpenLists();
+
+  @override
+  Stream<List<ShoppingListItem>> watchListItems(String listId) =>
+      _inner.watchListItems(listId);
+
+  @override
+  Stream<List<Product>> watchActiveProducts() => _inner.watchActiveProducts();
+
+  @override
+  Future<Product> createProduct({
+    required String name,
+    required ProductUnit unit,
+    Decimal? lastPrice,
+    ShoppingCurrency? lastPriceCurrency,
+  }) async {
+    final created = await _inner.createProduct(
+      name: name,
+      unit: unit,
+      lastPrice: lastPrice,
+      lastPriceCurrency: lastPriceCurrency,
+    );
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<ShoppingList> createList({required String name}) async {
+    final created = await _inner.createList(name: name);
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<ShoppingListItem> addItem({
+    required String listId,
+    required String productId,
+    required Decimal quantity,
+  }) async {
+    final created = await _inner.addItem(
+      listId: listId,
+      productId: productId,
+      quantity: quantity,
     );
     unawaited(_onWrite());
     return created;

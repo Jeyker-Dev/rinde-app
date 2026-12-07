@@ -1,0 +1,34 @@
+import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:decimal/decimal.dart';
+
+/// Offline-first repository port for products, shopping lists, and list items.
+abstract interface class ShoppingRepository {
+  /// Watches non-deleted open shopping lists ordered newest first, then by id.
+  Stream<List<ShoppingList>> watchOpenLists();
+
+  /// Watches items belonging to [listId] ordered by creation time, then id.
+  Stream<List<ShoppingListItem>> watchListItems(String listId);
+
+  /// Watches non-archived catalog products ordered by name, then id.
+  Stream<List<Product>> watchActiveProducts();
+
+  /// Creates a catalog product locally and queues its sync upsert.
+  Future<Product> createProduct({
+    required String name,
+    required ProductUnit unit,
+    Decimal? lastPrice,
+    ShoppingCurrency? lastPriceCurrency,
+  });
+
+  /// Creates an open shopping list locally and queues its sync upsert.
+  Future<ShoppingList> createList({required String name});
+
+  /// Adds a pending item to an open shopping list locally and queues its sync upsert.
+  Future<ShoppingListItem> addItem({
+    required String listId,
+    required String productId,
+    required Decimal quantity,
+  });
+}
