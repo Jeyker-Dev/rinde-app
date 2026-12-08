@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08
+
+- **Payload opcional en borrados de sincronización para ítems de compras (Fase 3 T1b)**: se extendió `SyncQueue.enqueueDelete` y `SyncEngine._push` en `core/sync` para transportar y decodificar un `payload` opcional al borrar (manteniendo `{}` por defecto para gastos y listas), se incluyó `list_id` en `shoppingListItemUpsertPayload` (`DriftShoppingRepository.addItem`) y se precisó el error de `ShoppingListItemSyncHandler.resolveResourcePath` cuando falta `list_id`, habilitando la sincronización tras el borrado físico local de ítems en T2 (commit `187a220`).
+
 ## 2026-12-07
 
 - **Tablas y sincronización de compras y productos en Drift (Fase 3 T1)**: se agregaron las tablas `products`, `product_prices`, `shopping_lists` y `shopping_list_items` (`schemaVersion` 5, migración desde v4), el dominio puro Dart en `lib/features/shopping/domain/`, `DriftShoppingRepository` y los handlers de sincronización en `core/sync` (`ProductSyncHandler`, `ShoppingListSyncHandler`, `ShoppingListItemSyncHandler` y `ProductPriceSyncHandler` de solo lectura) sin interfaz gráfica ni flujos de compra o cierre todavía (commit `c39f2f7`).
