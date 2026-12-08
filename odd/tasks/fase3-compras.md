@@ -18,6 +18,7 @@
 | ID | Specs | Ruta | Estado | Commit |
 |---|---|---|---|---|
 | T1 | S4, S5, S6, S8 | Antigravity | hecha (`flutter analyze` sin issues, 257 tests en verde) | `c39f2f7` |
+| T1b | S8 (corrección de sync, ADR-011) | Antigravity | hecha (`flutter analyze` sin issues, 265 tests en verde) | `187a220` |
 | T2 | S2, S3, S7 | pendiente | pendiente | — |
 | T3 | S2, S3, S6 | pendiente | pendiente | — |
 | T4 | S3, S6, S9 | pendiente | pendiente | — |
@@ -30,3 +31,4 @@ T1 tablas Drift `products`, `shopping_lists`, `shopping_list_items` y sus handle
 - **L2** (2026-12-03) Usuario, respondiendo la pregunta de alcance: "Lista y compra (Recomendado)". Se excluyen recomendaciones e historial de precio. El roadmap (S1) los nombra; esta fase no los incluye.
 - **L3** (2026-12-03) Keystone #105 pasa a Doing. Pendiente: confirmar S7 y S8 con el usuario antes de T1.
 - **L4** (2026-12-03) Usuario: "sigamos con el plan que tenemos" tras revisar opciones de carga. Se fijan S7 (autocompletado, precio al comprar) y S8 (sync como metas, incluido `product_prices`). Se anota S10: sugerir productos desde tiendas queda para v2, por el criterio de scraping de `docs/00-vision.md`. Siguiente paso: T1.
+- **L5** (2026-12-07) Antigravity se detuvo al preparar T2: el sync no puede borrar un ítem de lista anidado (`list_id` se pierde en el delete y en un upsert hecho sin conexión). Usuario: "ok dame el prompt para antigravity entonces y acomodar esto". Se decide extender `core/sync/` con payload opcional en `enqueueDelete` y agregar `list_id` al upsert de ítems. Se prepara T1b en `odd/prompts/T1b-sync-delete-payload.md`. T2 queda después de T1b.
