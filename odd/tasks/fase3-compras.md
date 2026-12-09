@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | T1 | S4, S5, S6, S8 | Antigravity | hecha (`flutter analyze` sin issues, 257 tests en verde) | `c39f2f7` |
 | T1b | S8 (corrección de sync, ADR-011) | Antigravity | hecha (`flutter analyze` sin issues, 265 tests en verde) | `187a220` |
-| T2 | S2, S3, S7 | pendiente | pendiente | — |
+| T2 | S2, S3, S7 | Antigravity | hecha (`flutter analyze` sin issues, 285 tests en verde) | `1f2ec05` |
 | T3 | S2, S3, S6 | pendiente | pendiente | — |
 | T4 | S3, S6, S9 | pendiente | pendiente | — |
 
