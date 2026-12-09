@@ -20,7 +20,8 @@
 | T1 | S4, S5, S6, S8 | Antigravity | hecha (`flutter analyze` sin issues, 257 tests en verde) | `c39f2f7` |
 | T1b | S8 (corrección de sync, ADR-011) | Antigravity | hecha (`flutter analyze` sin issues, 265 tests en verde) | `187a220` |
 | T2 | S2, S3, S7 | Antigravity | hecha (`flutter analyze` sin issues, 285 tests en verde) | `1f2ec05` |
-| T3 | S2, S3, S6 | pendiente | pendiente | — |
+| T1c | S8 (acciones buy/unbuy en sync, ADR-011) | Antigravity | hecha (`flutter analyze` sin issues, 293 tests en verde) | `c75cfd3` |
+| T3 | S2, S3, S4, S6 | pendiente | pendiente | — |
 | T4 | S3, S6, S9 | pendiente | pendiente | — |
 
 T1 tablas Drift `products`, `shopping_lists`, `shopping_list_items` y sus handlers de sincronización; dominio puro. T2 lista abierta, ítems pendientes y creación de producto desde la lista. T3 modo compra: marcar, corregir y revertir; totales estimados y comprados con `SellUsdtCard`. T4 cerrar la lista como gasto mediante un puente en `lib/app/`.
