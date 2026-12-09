@@ -135,3 +135,11 @@ Map<String, dynamic> shoppingItemBuyPayload({
 Map<String, dynamic> shoppingItemUnbuyPayload({required String listId}) {
   return {'list_id': listId};
 }
+
+/// Builds the JSON payload expected by `POST /shopping/lists/{list_id}/close`.
+Map<String, dynamic> shoppingListClosePayload({
+  required String categoryId,
+  required String spentOnIso,
+}) {
+  return {'category_id': categoryId, 'spent_on': spentOnIso};
+}

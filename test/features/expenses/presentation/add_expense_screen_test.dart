@@ -50,6 +50,7 @@ class _FakeExpensesRepository implements ExpensesRepository {
 
   @override
   Future<Expense> addExpense({
+    String? id,
     required String categoryId,
     required Decimal amount,
     required ExpenseCurrency currency,

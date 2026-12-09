@@ -1,4 +1,5 @@
 import 'package:ahorra_app/core/errors/business_rule_exception.dart';
+import 'package:ahorra_app/core/ids/uuid_v5.dart';
 import 'package:ahorra_app/core/money/decimal_rounding.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
@@ -8,9 +9,19 @@ const shoppingNameMinLength = 1;
 const shoppingNameMaxLength = 80;
 const shoppingPriceScale = 2;
 const shoppingQuantityScale = 3;
+const shoppingExpenseNamespace = '6f3e2c7d-9b5a-4e82-8f1c-3d4e5a6b7c8d';
+const shoppingListCloseAction = 'close';
 const _caracasOffset = Duration(hours: 4);
 final RegExp _plainDigits = RegExp(r'^\d+$');
 final RegExp _veGroupedInteger = RegExp(r'^\d{1,3}(\.\d{3})*$');
+
+/// Deterministic UUID v5 for the expense created by closing [listId].
+String shoppingExpenseIdForList(String listId) =>
+    uuidV5(shoppingExpenseNamespace, listId);
+
+/// Standard note recorded on the expense created when closing [listName].
+String shoppingExpenseNoteForList(String listName) =>
+    'Shopping list: $listName';
 
 /// Trims [rawName] and validates its length is within 1..80 characters.
 String normalizeProductName(String rawName) => _normalizeName(

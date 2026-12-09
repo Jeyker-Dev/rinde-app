@@ -20,6 +20,7 @@ import 'package:ahorra_app/features/rates/domain/rate_calculations.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_screen.dart';
 import 'package:ahorra_app/features/settings/presentation/settings_screen.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_list_detail_screen.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_screen.dart';
@@ -345,10 +346,13 @@ class _ShoppingListDetailContainer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(currentTimeProvider);
     return ShoppingListDetailScreen(
       listId: listId,
       repository: ref.watch(shoppingRepositoryProvider),
+      expenseGateway: ref.watch(shoppingExpenseGatewayProvider),
       rates: ref.watch(shoppingRatesProvider),
+      todayCaracas: caracasShoppingDate(now),
       onOpenRates: () => context.push(AppRoutes.rates),
       onRefresh: ref.watch(syncTriggerProvider),
     );

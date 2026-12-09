@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ahorra_app/app/shopping_expense_gateway.dart';
 import 'package:ahorra_app/core/db/database_provider.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
 import 'package:ahorra_app/core/sync/sync_api.dart';
@@ -26,6 +27,7 @@ import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_sync_handlers.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
@@ -129,6 +131,7 @@ class _SyncOnWriteExpensesRepository implements ExpensesRepository {
 
   @override
   Future<Expense> addExpense({
+    String? id,
     required String categoryId,
     required Decimal amount,
     required ExpenseCurrency currency,
@@ -136,6 +139,7 @@ class _SyncOnWriteExpensesRepository implements ExpensesRepository {
     String? note,
   }) async {
     final created = await _inner.addExpense(
+      id: id,
       categoryId: categoryId,
       amount: amount,
       currency: currency,
@@ -279,11 +283,17 @@ final shoppingRatesProvider = Provider<ShoppingRatesSnapshot>((ref) {
   );
 });
 
+/// Bridges `features/expenses` into `features/shopping` without cross-feature imports.
+final shoppingExpenseGatewayProvider = Provider<ShoppingExpenseGateway>((ref) {
+  return AppShoppingExpenseGateway(ref.watch(expensesRepositoryProvider));
+});
+
 /// Offline-first repository for products, shopping lists, and list items.
 final shoppingRepositoryProvider = Provider<ShoppingRepository>((ref) {
   final inner = DriftShoppingRepository(
     database: ref.watch(appDatabaseProvider),
     syncQueue: ref.watch(syncQueueProvider),
+    expenseGateway: ref.watch(shoppingExpenseGatewayProvider),
   );
   return _SyncOnWriteShoppingRepository(
     inner: inner,
@@ -402,5 +412,20 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
     final reverted = await _inner.unbuyItem(itemId: itemId);
     unawaited(_onWrite());
     return reverted;
+  }
+
+  @override
+  Future<ShoppingList> closeList({
+    required String listId,
+    required String categoryId,
+    DateTime? spentOn,
+  }) async {
+    final closed = await _inner.closeList(
+      listId: listId,
+      categoryId: categoryId,
+      spentOn: spentOn,
+    );
+    unawaited(_onWrite());
+    return closed;
   }
 }

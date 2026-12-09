@@ -112,6 +112,13 @@ class _FakeShoppingRepository implements ShoppingRepository {
   Future<ShoppingListItem> unbuyItem({required String itemId}) =>
       throw UnimplementedError();
 
+  @override
+  Future<ShoppingList> closeList({
+    required String listId,
+    required String categoryId,
+    DateTime? spentOn,
+  }) => throw UnimplementedError();
+
   void dispose() {
     _listsController.close();
   }

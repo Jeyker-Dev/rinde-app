@@ -63,4 +63,13 @@ abstract interface class ShoppingRepository {
   /// remaining purchases (or clears it), and queues a sync `unbuy` action.
   /// Unbuying a pending item is a no-op.
   Future<ShoppingListItem> unbuyItem({required String itemId});
+
+  /// Closes an open list locally by creating a deterministic expense through
+  /// the gateway, marking the list closed, and queuing the sync `close` action
+  /// in one transaction. Closing an already closed list is a no-op.
+  Future<ShoppingList> closeList({
+    required String listId,
+    required String categoryId,
+    DateTime? spentOn,
+  });
 }

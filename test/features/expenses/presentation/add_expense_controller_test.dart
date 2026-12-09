@@ -27,6 +27,7 @@ class _FakeAddExpenseRepository implements ExpensesRepository {
 
   @override
   Future<Expense> addExpense({
+    String? id,
     required String categoryId,
     required Decimal amount,
     required ExpenseCurrency currency,
@@ -44,7 +45,7 @@ class _FakeAddExpenseRepository implements ExpensesRepository {
       throw errorToThrow!;
     }
     return Expense(
-      id: 'exp-1',
+      id: id ?? 'exp-1',
       categoryId: categoryId,
       amount: amount,
       currency: currency,

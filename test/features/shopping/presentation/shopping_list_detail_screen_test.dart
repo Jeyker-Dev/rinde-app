@@ -1,14 +1,23 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:ahorra_app/app/shopping_expense_gateway.dart';
 import 'package:ahorra_app/core/db/app_database.dart';
+import 'package:ahorra_app/core/ids/uuid_v5.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
+import 'package:ahorra_app/core/ui/money_triple.dart';
+import 'package:ahorra_app/core/ui/skeleton_box.dart';
 import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
+import 'package:ahorra_app/features/expenses/data/drift_expenses_repository.dart';
+import 'package:ahorra_app/features/expenses/domain/default_categories.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/presentation/add_product_sheet.dart';
+import 'package:ahorra_app/features/shopping/presentation/close_list_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/edit_quantity_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_list_detail_screen.dart';
@@ -19,6 +28,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 final _usableRates = ShoppingRatesSnapshot(
   bcvValue: Decimal.parse('220.00'),
@@ -30,7 +40,9 @@ final _usableRates = ShoppingRatesSnapshot(
 Widget _buildDetailScreen({
   required String listId,
   required ShoppingRepository repository,
+  ShoppingExpenseGateway? expenseGateway,
   ShoppingRatesSnapshot? rates,
+  DateTime? todayCaracas,
   double textScale = 1.0,
 }) {
   return ProviderScope(
@@ -45,23 +57,38 @@ Widget _buildDetailScreen({
       home: ShoppingListDetailScreen(
         listId: listId,
         repository: repository,
+        expenseGateway: expenseGateway,
         rates: rates ?? _usableRates,
+        todayCaracas: todayCaracas ?? DateTime.utc(2026, 12, 8),
       ),
     ),
   );
 }
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('es_VE');
+  });
+
   late AppDatabase db;
   late SyncQueue queue;
+  late DriftExpensesRepository expensesRepository;
+  late AppShoppingExpenseGateway expenseGateway;
   late DriftShoppingRepository repository;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     queue = SyncQueue(db);
+    expensesRepository = DriftExpensesRepository(
+      database: db,
+      syncQueue: queue,
+      now: () => DateTime.utc(2026, 12, 8, 12),
+    );
+    expenseGateway = AppShoppingExpenseGateway(expensesRepository);
     repository = DriftShoppingRepository(
       database: db,
       syncQueue: queue,
+      expenseGateway: expenseGateway,
       now: () => DateTime.utc(2026, 12, 8, 12),
     );
   });
@@ -939,4 +966,530 @@ void main() {
       },
     );
   });
+
+  group('close list sheet and read-only closed state', () {
+    Future<void> seedTodayRatesAndCategories() async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-1',
+              kind: 'bcv',
+              value: Decimal.parse('220.00000000'),
+              valueDate: '2026-12-08',
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-1',
+              kind: 'usdt',
+              value: Decimal.parse('300.00000000'),
+              valueDate: '2026-12-08',
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.expenseCategories)
+          .insert(
+            ExpenseCategoriesCompanion.insert(
+              id: DefaultCategories.groceriesId,
+              name: 'Groceries',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await db
+          .into(db.expenseCategories)
+          .insert(
+            ExpenseCategoriesCompanion.insert(
+              id: DefaultCategories.servicesId,
+              name: 'Services',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+    }
+
+    testWidgets(
+      'Finish shopping is disabled with no bought items and shows the hint',
+      (tester) async {
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+        );
+        final list = await repository.createList(name: 'Market');
+        await repository.addItem(
+          listId: list.id,
+          productId: milk.id,
+          quantity: Decimal.one,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              expenseGateway: expenseGateway,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          final finishFinder = find.byKey(
+            ShoppingListDetailScreen.finishShoppingButtonKey,
+          );
+          expect(finishFinder, findsOneWidget);
+          expect(tester.widget<FilledButton>(finishFinder).onPressed, isNull);
+          expect(
+            find.text('Buy at least one item to close the list'),
+            findsOneWidget,
+          );
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'closing a list with bought USD items requires category, writes expense, updates list to read-only, and hides edit controls',
+      (tester) async {
+        await seedTodayRatesAndCategories();
+        final rice = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final oil = await repository.createProduct(
+          name: 'Oil',
+          unit: ProductUnit.l,
+        );
+        final pendingExtra = await repository.createProduct(
+          name: 'Cookies',
+          unit: ProductUnit.unit,
+        );
+        final list = await repository.createList(name: 'Weekly Market');
+        final item1 = await repository.addItem(
+          listId: list.id,
+          productId: rice.id,
+          quantity: Decimal.parse('2.000'),
+        );
+        final item2 = await repository.addItem(
+          listId: list.id,
+          productId: oil.id,
+          quantity: Decimal.one,
+        );
+        final pendingItem = await repository.addItem(
+          listId: list.id,
+          productId: pendingExtra.id,
+          quantity: Decimal.one,
+        );
+        await repository.buyItem(
+          itemId: item1.id,
+          price: Decimal.parse('1.50'),
+          currency: ShoppingCurrency.usd,
+        );
+        await repository.buyItem(
+          itemId: item2.id,
+          price: Decimal.parse('5.00'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              expenseGateway: expenseGateway,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Enter buy mode; boughtCount > 0 enables Finish shopping.
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          final finishFinder = find.byKey(
+            ShoppingListDetailScreen.finishShoppingButtonKey,
+          );
+          expect(
+            tester.widget<FilledButton>(finishFinder).onPressed,
+            isNotNull,
+          );
+
+          await tester.tap(finishFinder);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(CloseListSheet), findsOneWidget);
+          expect(find.text('Close shopping list'), findsOneWidget);
+          expect(find.text('Weekly Market'), findsWidgets);
+          expect(find.text('2 bought items'), findsOneWidget);
+          expect(find.byType(MoneyTriple), findsOneWidget);
+          expect(find.text('Category'), findsOneWidget);
+          expect(find.text('Date'), findsOneWidget);
+
+          // Save expense is disabled before choosing a category.
+          final saveButtonFinder = find.widgetWithText(
+            FilledButton,
+            'Save expense',
+          );
+          expect(saveButtonFinder, findsOneWidget);
+          expect(
+            tester.widget<FilledButton>(saveButtonFinder).onPressed,
+            isNull,
+          );
+
+          // Choose Groceries category -> Save expense becomes enabled.
+          await tester.tap(
+            find.byKey(
+              CloseListSheet.categoryOptionKey(DefaultCategories.groceriesId),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<FilledButton>(saveButtonFinder).onPressed,
+            isNotNull,
+          );
+
+          await tester.tap(saveButtonFinder);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(CloseListSheet), findsNothing);
+
+          // Expense created with deterministic uuid5 id and appears in expenses stream.
+          final expectedExpenseId = uuidV5(
+            '6f3e2c7d-9b5a-4e82-8f1c-3d4e5a6b7c8d',
+            list.id,
+          );
+          final expenses = await tester.runAsync(
+            () => expensesRepository.watchMonth(2026, 12).first,
+          );
+          expect(expenses, hasLength(1));
+          expect(expenses!.single.id, expectedExpenseId);
+          expect(expenses.single.amount, Decimal.parse('8.00'));
+          expect(expenses.single.note, 'Shopping list: Weekly Market');
+
+          // Detail screen is now read-only with Closed on <date> and edit controls hidden.
+          expect(find.textContaining('Closed on '), findsOneWidget);
+          expect(
+            find.byKey(ShoppingListDetailScreen.renameButtonKey),
+            findsNothing,
+          );
+          expect(
+            find.byKey(ShoppingListDetailScreen.summaryBarKey),
+            findsNothing,
+          );
+          expect(
+            find.widgetWithText(OutlinedButton, 'Add product'),
+            findsNothing,
+          );
+          expect(
+            find.byKey(ShoppingListDetailScreen.buyCheckboxKey(item1.id)),
+            findsNothing,
+          );
+          expect(
+            find.byKey(
+              ShoppingListDetailScreen.correctBoughtPriceButtonKey(item1.id),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.byKey(
+              ShoppingListDetailScreen.incrementButtonKey(pendingItem.id),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.byKey(
+              ShoppingListDetailScreen.decrementButtonKey(pendingItem.id),
+            ),
+            findsNothing,
+          );
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'missing rates in close sheet disables Save expense, shows clear message, and writes nothing',
+      (tester) async {
+        await seedTodayRatesAndCategories();
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: milk.id,
+          quantity: Decimal.one,
+        );
+        await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('2.50'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        const missingRates = ShoppingRatesSnapshot(
+          bcvValue: null,
+          usdtValue: null,
+          ageText: 'No data',
+          isStale: false,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              expenseGateway: expenseGateway,
+              rates: missingRates,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.finishShoppingButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(CloseListSheet), findsOneWidget);
+          expect(
+            find.textContaining('BCV and USDT rates are required'),
+            findsOneWidget,
+          );
+
+          await tester.tap(
+            find.byKey(
+              CloseListSheet.categoryOptionKey(DefaultCategories.groceriesId),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final saveFinder = find.widgetWithText(FilledButton, 'Save expense');
+          expect(tester.widget<FilledButton>(saveFinder).onPressed, isNull);
+          expect(await db.select(db.expenses).get(), isEmpty);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'renders close sheet and closed list without overflow at 360 dp and 2.0 text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await seedTodayRatesAndCategories();
+        final product = await repository.createProduct(
+          name: 'Extra Virgin Olive Oil Imported 1L Bottle',
+          unit: ProductUnit.l,
+        );
+        final list = await repository.createList(
+          name: 'Monthly Supermarket Big Restock List',
+        );
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.parse('2.000'),
+        );
+        await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('9.50'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              expenseGateway: expenseGateway,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.finishShoppingButtonKey),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          // Select category (scrolling within the sheet at 2.0 text scale) and
+          // verify Save expense remains visible with simulated keyboard.
+          final categoryFinder = find.byKey(
+            CloseListSheet.categoryOptionKey(DefaultCategories.groceriesId),
+          );
+          await tester.ensureVisible(categoryFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(categoryFinder);
+          await tester.pumpAndSettle();
+
+          tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final saveFinder = find.widgetWithText(FilledButton, 'Save expense');
+          expect(
+            tester.getRect(saveFinder).bottom,
+            lessThanOrEqualTo(800 - 240),
+          );
+
+          tester.view.viewInsets = FakeViewPadding.zero;
+          await tester.pumpAndSettle();
+
+          await tester.tap(saveFinder);
+          await tester.pumpAndSettle();
+
+          // Closed list view at 360 dp & 2.0 text scale has no overflow.
+          expect(tester.takeException(), isNull);
+          expect(find.textContaining('Closed on '), findsOneWidget);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'close sheet handles loading, error, empty categories, and mixed currency Bs display',
+      (tester) async {
+        await seedTodayRatesAndCategories();
+        final coffee = await repository.createProduct(
+          name: 'Coffee',
+          unit: ProductUnit.kg,
+        );
+        final bread = await repository.createProduct(
+          name: 'Bread',
+          unit: ProductUnit.unit,
+        );
+        final list = await repository.createList(name: 'Mixed');
+        final item1 = await repository.addItem(
+          listId: list.id,
+          productId: coffee.id,
+          quantity: Decimal.one,
+        );
+        final item2 = await repository.addItem(
+          listId: list.id,
+          productId: bread.id,
+          quantity: Decimal.one,
+        );
+        await repository.buyItem(
+          itemId: item1.id,
+          price: Decimal.parse('2.00'),
+          currency: ShoppingCurrency.usd,
+        );
+        await repository.buyItem(
+          itemId: item2.id,
+          price: Decimal.parse('160.00'),
+          currency: ShoppingCurrency.ves,
+        );
+
+        final items = (await tester.runAsync(
+          () => repository.watchListItems(list.id).first,
+        ))!;
+        final categoriesController =
+            StreamController<List<ShoppingExpenseCategory>>();
+        addTearDown(categoriesController.close);
+        final controllableGateway = _FakeCloseGateway(
+          categoriesController.stream,
+        );
+
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              child: MaterialApp(
+                theme: AhorraTheme.light(),
+                home: Scaffold(
+                  body: CloseListSheet(
+                    listId: list.id,
+                    listName: list.name,
+                    items: items,
+                    repository: repository,
+                    expenseGateway: controllableGateway,
+                    rates: _usableRates,
+                    todayCaracas: DateTime.utc(2026, 12, 8),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          // Loading categories state shows skeleton and keeps Save disabled.
+          expect(find.byType(SkeletonBox), findsOneWidget);
+          expect(find.textContaining('Currency used: Bs'), findsOneWidget);
+          expect(find.textContaining('600,00'), findsWidgets);
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Save expense'),
+                )
+                .onPressed,
+            isNull,
+          );
+
+          // Empty categories state.
+          categoriesController.add(const []);
+          await tester.pumpAndSettle();
+          expect(find.text('No active categories available.'), findsOneWidget);
+
+          // Error categories state.
+          categoriesController.addError(StateError('boom'));
+          await tester.pumpAndSettle();
+          expect(find.text('Could not load categories.'), findsOneWidget);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+  });
+}
+
+class _FakeCloseGateway implements ShoppingExpenseGateway {
+  _FakeCloseGateway(this._stream);
+
+  final Stream<List<ShoppingExpenseCategory>> _stream;
+
+  @override
+  Stream<List<ShoppingExpenseCategory>> watchActiveCategories() => _stream;
+
+  @override
+  Future<void> createExpense({
+    required String id,
+    required String categoryId,
+    required Decimal amount,
+    required ShoppingCurrency currency,
+    required DateTime spentOn,
+    required String note,
+  }) async {}
 }

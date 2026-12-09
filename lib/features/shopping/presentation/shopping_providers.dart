@@ -2,6 +2,7 @@ import 'package:ahorra_app/core/errors/business_rule_exception.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 const _unexpectedSaveListErrorMessage = 'Could not save list. Try again.';
 const _unexpectedAddProductErrorMessage = 'Could not add product. Try again.';
 const _unexpectedQuantityErrorMessage = 'Could not update quantity. Try again.';
+const _unexpectedCloseListErrorMessage = 'Could not close list. Try again.';
 
 /// Current exchange-rate snapshot needed by Shopping without coupling
 /// `features/shopping` to `features/rates`.
@@ -63,6 +65,12 @@ final shoppingListItemsProvider = StreamProvider.autoDispose
 final activeProductsProvider = StreamProvider.autoDispose
     .family<List<Product>, ShoppingRepository>(
       (ref, repository) => repository.watchActiveProducts(),
+    );
+
+/// Watches active expense categories through [ShoppingExpenseGateway].
+final shoppingExpenseCategoriesProvider = StreamProvider.autoDispose
+    .family<List<ShoppingExpenseCategory>, ShoppingExpenseGateway>(
+      (ref, gateway) => gateway.watchActiveCategories(),
     );
 
 /// Tracks item IDs temporarily hidden while their undo snackbar is visible.
@@ -139,6 +147,11 @@ String mapShoppingError(BusinessRuleException exception) {
     ShoppingItemAlreadyBoughtException() =>
       'Bought items cannot be modified or removed.',
     ShoppingItemAlreadyPendingException() => 'This item is already pending.',
+    NothingBoughtException() => 'Buy at least one item to close the list',
+    ShoppingExpenseCategoryRequiredException() =>
+      'Select a category to close the list.',
+    CloseRatesUnavailableException() =>
+      'BCV rate for this date is required to close mixed currencies.',
     _ => exception.message,
   };
 }
@@ -568,4 +581,144 @@ class EditQuantityController extends Notifier<EditQuantityState> {
 final editQuantityControllerProvider = NotifierProvider.autoDispose
     .family<EditQuantityController, EditQuantityState, EditQuantityInitArgs>(
       EditQuantityController.new,
+    );
+
+/// Initialization arguments for [closeListControllerProvider].
+typedef CloseListInitArgs = ({String listId, DateTime todayCaracas});
+
+/// Immutable state for the close-shopping-list sheet.
+@immutable
+class CloseListState {
+  const CloseListState({
+    required this.categoryId,
+    required this.spentOn,
+    required this.status,
+    required this.submitError,
+  });
+
+  final String? categoryId;
+  final DateTime spentOn;
+  final ShoppingFormStatus status;
+  final String? submitError;
+
+  bool get isSaving => status == ShoppingFormStatus.saving;
+
+  CloseListState copyWith({
+    String? Function()? categoryId,
+    DateTime? spentOn,
+    ShoppingFormStatus? status,
+    String? Function()? submitError,
+  }) {
+    return CloseListState(
+      categoryId: categoryId != null ? categoryId() : this.categoryId,
+      spentOn: spentOn ?? this.spentOn,
+      status: status ?? this.status,
+      submitError: submitError != null ? submitError() : this.submitError,
+    );
+  }
+}
+
+/// Manages category selection, expense date, and closing a list through
+/// [ShoppingRepository].
+class CloseListController extends Notifier<CloseListState> {
+  CloseListController(this._args);
+
+  final CloseListInitArgs _args;
+
+  @override
+  CloseListState build() {
+    final normalizedToday = DateTime.utc(
+      _args.todayCaracas.year,
+      _args.todayCaracas.month,
+      _args.todayCaracas.day,
+    );
+    return CloseListState(
+      categoryId: null,
+      spentOn: normalizedToday,
+      status: ShoppingFormStatus.idle,
+      submitError: null,
+    );
+  }
+
+  void selectCategory(String categoryId) {
+    state = state.copyWith(
+      categoryId: () => categoryId,
+      status: ShoppingFormStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  void setDate(DateTime picked, {required DateTime maxDate}) {
+    final normalizedPicked = DateTime.utc(
+      picked.year,
+      picked.month,
+      picked.day,
+    );
+    final normalizedMax = DateTime.utc(
+      maxDate.year,
+      maxDate.month,
+      maxDate.day,
+    );
+    if (normalizedPicked.isAfter(normalizedMax)) return;
+    state = state.copyWith(
+      spentOn: normalizedPicked,
+      status: ShoppingFormStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  /// Persists the closed list and its expense through [repository].
+  Future<ShoppingList?> submit(ShoppingRepository repository) async {
+    if (state.isSaving) return null;
+
+    final categoryId = state.categoryId;
+    if (categoryId == null || categoryId.trim().isEmpty) {
+      state = state.copyWith(
+        status: ShoppingFormStatus.error,
+        submitError: () =>
+            mapShoppingError(const ShoppingExpenseCategoryRequiredException()),
+      );
+      return null;
+    }
+
+    state = state.copyWith(
+      status: ShoppingFormStatus.saving,
+      submitError: () => null,
+    );
+
+    try {
+      final closed = await repository.closeList(
+        listId: _args.listId,
+        categoryId: categoryId,
+        spentOn: state.spentOn,
+      );
+      state = state.copyWith(status: ShoppingFormStatus.success);
+      return closed;
+    } on BusinessRuleException catch (exception) {
+      state = state.copyWith(
+        status: ShoppingFormStatus.error,
+        submitError: () => mapShoppingError(exception),
+      );
+      return null;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'close shopping list controller',
+        ),
+      );
+      state = state.copyWith(
+        status: ShoppingFormStatus.error,
+        submitError: () => _unexpectedCloseListErrorMessage,
+      );
+      return null;
+    }
+  }
+}
+
+/// Provides form state for closing a shopping list as an expense.
+final closeListControllerProvider = NotifierProvider.autoDispose
+    .family<CloseListController, CloseListState, CloseListInitArgs>(
+      CloseListController.new,
     );

@@ -65,6 +65,7 @@ class DriftExpensesRepository implements ExpensesRepository {
 
   @override
   Future<Expense> addExpense({
+    String? id,
     required String categoryId,
     required Decimal amount,
     required ExpenseCurrency currency,
@@ -77,7 +78,15 @@ class DriftExpensesRepository implements ExpensesRepository {
     final spentOnIso = formatExpenseDate(spentOnDate);
 
     return _database.transaction(() async {
-      final id = newUuidV4();
+      final expenseId = id ?? newUuidV4();
+      if (id != null) {
+        final existing = await (_database.select(
+          _database.expenses,
+        )..where((table) => table.id.equals(id))).getSingleOrNull();
+        if (existing != null) {
+          return expenseFromRow(existing);
+        }
+      }
       final timestamp = _now().toUtc();
       final bcvRate = await _findRateInForce(_bcvRateKind, spentOnIso);
       final usdtRate = await _findRateInForce(_usdtRateKind, spentOnIso);
@@ -86,7 +95,7 @@ class DriftExpensesRepository implements ExpensesRepository {
           .into(_database.expenses)
           .insert(
             ExpensesCompanion.insert(
-              id: id,
+              id: expenseId,
               categoryId: categoryId,
               amount: normalizedAmount,
               currency: currency.wireValue,
@@ -103,7 +112,7 @@ class DriftExpensesRepository implements ExpensesRepository {
 
       await _syncQueue.enqueueUpsert(
         entity: expenseSyncEntity,
-        id: id,
+        id: expenseId,
         payload: expenseUpsertPayload(
           categoryId: categoryId,
           amount: normalizedAmount,
@@ -114,7 +123,7 @@ class DriftExpensesRepository implements ExpensesRepository {
       );
 
       return Expense(
-        id: id,
+        id: expenseId,
         categoryId: categoryId,
         amount: normalizedAmount,
         currency: currency,

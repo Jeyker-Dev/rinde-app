@@ -19,6 +19,7 @@ class ShoppingSummaryBar extends StatelessWidget {
     required this.boughtCount,
     required this.totalCount,
     required this.onGoToStore,
+    this.onFinishShopping,
     this.goToStoreButtonKey,
     this.finishShoppingButtonKey,
   });
@@ -29,6 +30,7 @@ class ShoppingSummaryBar extends StatelessWidget {
   final int boughtCount;
   final int totalCount;
   final VoidCallback onGoToStore;
+  final VoidCallback? onFinishShopping;
   final Key? goToStoreButtonKey;
   final Key? finishShoppingButtonKey;
 
@@ -89,11 +91,11 @@ class ShoppingSummaryBar extends StatelessWidget {
             style: theme.textTheme.labelMedium,
           ),
         ],
-        if (isBuyMode) ...[
+        if (isBuyMode && boughtCount == 0) ...[
           const SizedBox(height: 2),
           Text(
-            'Closing lists arrives in the next update.',
-            maxLines: 1,
+            'Buy at least one item to close the list',
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelMedium,
           ),
@@ -104,7 +106,7 @@ class ShoppingSummaryBar extends StatelessWidget {
     final actionButton = isBuyMode
         ? FilledButton(
             key: finishShoppingButtonKey,
-            onPressed: null,
+            onPressed: boughtCount > 0 ? onFinishShopping : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 48),
               shape: RoundedRectangleBorder(

@@ -110,3 +110,23 @@ final class ShoppingItemAlreadyPendingException extends BusinessRuleException {
   const ShoppingItemAlreadyPendingException()
     : super('This item is already pending.');
 }
+
+/// Thrown when closing a shopping list that has no bought items.
+final class NothingBoughtException extends BusinessRuleException {
+  const NothingBoughtException()
+    : super('Buy at least one item to close the list');
+}
+
+/// Thrown when closing a shopping list without choosing an expense category.
+final class ShoppingExpenseCategoryRequiredException
+    extends BusinessRuleException {
+  const ShoppingExpenseCategoryRequiredException()
+    : super('Select a category to close the list.');
+}
+
+/// Thrown when the BCV rate in force on the expense date is missing while
+/// closing a list with mixed currencies.
+final class CloseRatesUnavailableException extends BusinessRuleException {
+  const CloseRatesUnavailableException()
+    : super('BCV rate for this date is required to close mixed currencies.');
+}

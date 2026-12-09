@@ -1,5 +1,6 @@
 import 'package:ahorra_app/core/money/decimal_rounding.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:decimal/decimal.dart';
@@ -97,6 +98,31 @@ class ShoppingListTotals {
       Object.hash(estimated, bought, updated, bcvRate, usdtRate);
 }
 
+/// Expense amount and currency computed when closing a shopping list.
+class ShoppingCloseExpense {
+  const ShoppingCloseExpense({
+    required this.amount,
+    required this.currency,
+    required this.boughtCount,
+  });
+
+  final Decimal amount;
+  final ShoppingCurrency currency;
+  final int boughtCount;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is ShoppingCloseExpense &&
+            amount == other.amount &&
+            currency == other.currency &&
+            boughtCount == other.boughtCount;
+  }
+
+  @override
+  int get hashCode => Object.hash(amount, currency, boughtCount);
+}
+
 class _RawCurrencyAccumulator {
   Decimal usd = Decimal.zero;
   Decimal ves = Decimal.zero;
@@ -118,33 +144,34 @@ class _RawCurrencyAccumulator {
   }
 }
 
-/// Pure-Dart calculation of estimated (pending priced items), bought, and
-/// combined updated totals for a shopping list using [bcvRate] and [usdtRate].
-///
-/// Intermediate products and sums remain at full [Decimal] precision; each final
-/// output is rounded once half-to-even to 2 decimal places.
-ShoppingListTotals computeShoppingListTotals({
+class _AccumulatedListTotals {
+  final estimated = _RawCurrencyAccumulator();
+  final bought = _RawCurrencyAccumulator();
+  final updated = _RawCurrencyAccumulator();
+  final Set<ShoppingCurrency> boughtCurrencies = {};
+  int boughtCount = 0;
+  int unpricedItems = 0;
+}
+
+_AccumulatedListTotals _accumulateListItems({
   required List<ShoppingListItem> items,
   required Map<String, Product> productsById,
-  required Decimal? bcvRate,
-  required Decimal? usdtRate,
 }) {
-  final estimatedRaw = _RawCurrencyAccumulator();
-  final boughtRaw = _RawCurrencyAccumulator();
-  final updatedRaw = _RawCurrencyAccumulator();
-  var unpricedItems = 0;
+  final acc = _AccumulatedListTotals();
 
   for (final item in items) {
     if (item.status == ShoppingItemStatus.bought) {
       final boughtPrice = item.boughtPrice;
       final boughtCurrency = item.boughtCurrency;
       if (boughtPrice != null && boughtCurrency != null) {
-        boughtRaw.addLine(
+        acc.boughtCount++;
+        acc.boughtCurrencies.add(boughtCurrency);
+        acc.bought.addLine(
           price: boughtPrice,
           currency: boughtCurrency,
           quantity: item.quantity,
         );
-        updatedRaw.addLine(
+        acc.updated.addLine(
           price: boughtPrice,
           currency: boughtCurrency,
           quantity: item.quantity,
@@ -157,20 +184,78 @@ ShoppingListTotals computeShoppingListTotals({
     final lastPrice = product?.lastPrice;
     final lastCurrency = product?.lastPriceCurrency;
     if (lastPrice == null || lastCurrency == null) {
-      unpricedItems++;
+      acc.unpricedItems++;
       continue;
     }
-    estimatedRaw.addLine(
+    acc.estimated.addLine(
       price: lastPrice,
       currency: lastCurrency,
       quantity: item.quantity,
     );
-    updatedRaw.addLine(
+    acc.updated.addLine(
       price: lastPrice,
       currency: lastCurrency,
       quantity: item.quantity,
     );
   }
+
+  return acc;
+}
+
+/// Pure-Dart calculation of the expense amount and currency for closing a list.
+///
+/// Pending items are ignored. Throws [NothingBoughtException] when no item is
+/// bought. If all bought items share one currency, returns that currency and
+/// the direct sum rounded half-to-even once to 2 decimals. If currencies are
+/// mixed, converts USD items to VES using [bcvRate] and rounds once; throws
+/// [CloseRatesUnavailableException] when [bcvRate] is missing or non-positive.
+ShoppingCloseExpense computeShoppingCloseExpense({
+  required List<ShoppingListItem> items,
+  required Map<String, Product> productsById,
+  required Decimal? bcvRate,
+}) {
+  final acc = _accumulateListItems(items: items, productsById: productsById);
+  if (acc.boughtCount == 0 || acc.boughtCurrencies.isEmpty) {
+    throw const NothingBoughtException();
+  }
+
+  if (acc.boughtCurrencies.length == 1) {
+    final currency = acc.boughtCurrencies.first;
+    final rawTotal = currency == ShoppingCurrency.usd
+        ? acc.bought.usd
+        : acc.bought.ves;
+    return ShoppingCloseExpense(
+      amount: roundHalfEven(rawTotal, scale: shoppingPriceScale),
+      currency: currency,
+      boughtCount: acc.boughtCount,
+    );
+  }
+
+  final validBcv = bcvRate != null && bcvRate > Decimal.zero ? bcvRate : null;
+  if (validBcv == null) {
+    throw const CloseRatesUnavailableException();
+  }
+
+  final summary = _summarize(acc.bought, bcvRate: validBcv, usdtRate: validBcv);
+  return ShoppingCloseExpense(
+    amount: summary.totalVes!,
+    currency: ShoppingCurrency.ves,
+    boughtCount: acc.boughtCount,
+  );
+}
+
+/// Pure-Dart calculation of estimated (pending priced items), bought, and
+/// combined updated totals for a shopping list using [bcvRate] and [usdtRate].
+///
+/// Intermediate products and sums remain at full [Decimal] precision; each final
+/// output is rounded once half-to-even to 2 decimal places.
+ShoppingListTotals computeShoppingListTotals({
+  required List<ShoppingListItem> items,
+  required Map<String, Product> productsById,
+  required Decimal? bcvRate,
+  required Decimal? usdtRate,
+}) {
+  final acc = _accumulateListItems(items: items, productsById: productsById);
 
   final validBcv = bcvRate != null && bcvRate > Decimal.zero ? bcvRate : null;
   final validUsdt = usdtRate != null && usdtRate > Decimal.zero
@@ -178,17 +263,17 @@ ShoppingListTotals computeShoppingListTotals({
       : null;
 
   final estimatedSummary = _summarize(
-    estimatedRaw,
+    acc.estimated,
     bcvRate: validBcv,
     usdtRate: validUsdt,
   );
   final boughtSummary = _summarize(
-    boughtRaw,
+    acc.bought,
     bcvRate: validBcv,
     usdtRate: validUsdt,
   );
   final updatedSummary = _summarize(
-    updatedRaw,
+    acc.updated,
     bcvRate: validBcv,
     usdtRate: validUsdt,
   );
@@ -198,7 +283,7 @@ ShoppingListTotals computeShoppingListTotals({
       totalUsd: estimatedSummary.totalUsd,
       totalVes: estimatedSummary.totalVes,
       usdtToSell: estimatedSummary.usdtToSell,
-      unpricedItems: unpricedItems,
+      unpricedItems: acc.unpricedItems,
     ),
     bought: boughtSummary,
     updated: updatedSummary,

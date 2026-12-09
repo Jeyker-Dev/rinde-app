@@ -9,12 +9,14 @@ import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
 import 'package:ahorra_app/core/ui/ticket_card.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:ahorra_app/features/shopping/presentation/add_product_sheet.dart';
+import 'package:ahorra_app/features/shopping/presentation/close_list_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/edit_quantity_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/sell_usdt_card.dart';
@@ -24,6 +26,7 @@ import 'package:ahorra_app/features/shopping/presentation/shopping_summary_bar.d
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 /// Detail screen for a single open shopping list, supporting list editing,
 /// buy mode with inline price confirmation, bought-item correction/unbuy, and
@@ -33,10 +36,12 @@ class ShoppingListDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required this.listId,
     required this.repository,
+    this.expenseGateway,
     this.rates = const ShoppingRatesSnapshot(
       ageText: 'No data',
       isStale: false,
     ),
+    this.todayCaracas,
     this.onOpenRates,
     this.onRefresh,
   });
@@ -47,6 +52,7 @@ class ShoppingListDetailScreen extends ConsumerStatefulWidget {
   static const finishShoppingButtonKey = Key('shopping_finish_button');
   static const summaryBarKey = Key('shopping_summary_bar');
   static const sellUsdtCardKey = Key('shopping_sell_usdt_card');
+  static const closedBannerKey = Key('shopping_closed_banner');
 
   static Key itemKey(String itemId) => ShoppingItemRowKeys.item(itemId);
   static Key decrementButtonKey(String itemId) =>
@@ -72,7 +78,9 @@ class ShoppingListDetailScreen extends ConsumerStatefulWidget {
 
   final String listId;
   final ShoppingRepository repository;
+  final ShoppingExpenseGateway? expenseGateway;
   final ShoppingRatesSnapshot rates;
+  final DateTime? todayCaracas;
   final VoidCallback? onOpenRates;
   final Future<void> Function()? onRefresh;
 
@@ -282,6 +290,29 @@ class _ShoppingListDetailScreenState
     );
   }
 
+  Future<void> _openCloseListSheet(
+    ShoppingList list,
+    List<ShoppingListItem> items,
+  ) async {
+    final gateway = widget.expenseGateway;
+    if (gateway == null) return;
+    final closed = await showCloseListSheet(
+      context: context,
+      list: list,
+      items: items,
+      repository: widget.repository,
+      expenseGateway: gateway,
+      rates: widget.rates,
+      todayCaracas: widget.todayCaracas ?? caracasShoppingDate(DateTime.now()),
+    );
+    if (closed != null && mounted) {
+      setState(() {
+        _isBuyMode = false;
+        _editingItemId = null;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final listArgs = (repository: widget.repository, listId: widget.listId);
@@ -354,7 +385,10 @@ class _ShoppingListDetailScreenState
               ),
             ),
           ),
-          if (!isInitialLoading && !hasError && list != null)
+          if (!isInitialLoading &&
+              !hasError &&
+              list != null &&
+              list.status == ShoppingListStatus.open)
             ShoppingSummaryBar(
               key: ShoppingListDetailScreen.summaryBarKey,
               totals: totals,
@@ -366,6 +400,7 @@ class _ShoppingListDetailScreenState
               finishShoppingButtonKey:
                   ShoppingListDetailScreen.finishShoppingButtonKey,
               onGoToStore: () => setState(() => _isBuyMode = true),
+              onFinishShopping: () => _openCloseListSheet(list, visibleItems),
             ),
         ],
       ),
@@ -395,6 +430,7 @@ class _ShoppingListDetailScreenState
       return const _DetailMessageState(message: 'Shopping list not found.');
     }
 
+    final isClosed = list.status == ShoppingListStatus.closed;
     final pendingItems = visibleItems
         .where((item) => item.status == ShoppingItemStatus.pending)
         .toList();
@@ -404,7 +440,7 @@ class _ShoppingListDetailScreenState
 
     final showStaleBanner =
         widget.rates.isOfflineFallback || !widget.rates.isUsable;
-    final headerCountText = (_isBuyMode || boughtItems.isNotEmpty)
+    final headerCountText = (isClosed || _isBuyMode || boughtItems.isNotEmpty)
         ? '${boughtItems.length} of ${visibleItems.length} bought'
         : formatItemCount(pendingItems.length);
 
@@ -426,6 +462,15 @@ class _ShoppingListDetailScreenState
             onTap: widget.onOpenRates ?? _noopOpenRates,
           ),
         ),
+        if (isClosed) ...[
+          const SizedBox(height: 12),
+          _ClosedListBanner(
+            key: ShoppingListDetailScreen.closedBannerKey,
+            list: list,
+            boughtItems: boughtItems,
+            bcvRate: widget.rates.bcvValue,
+          ),
+        ],
         if (showStaleBanner) ...[
           const SizedBox(height: 12),
           if (widget.rates.isOfflineFallback)
@@ -459,9 +504,12 @@ class _ShoppingListDetailScreenState
                   PendingShoppingItemRow(
                     item: pendingItems[i],
                     product: productsById[pendingItems[i].productId],
-                    isBuyMode: _isBuyMode,
-                    isConfirmingPrice: _editingItemId == pendingItems[i].id,
-                    isSavingPrice: _savingItemId == pendingItems[i].id,
+                    isBuyMode: !isClosed && _isBuyMode,
+                    readOnly: isClosed,
+                    isConfirmingPrice:
+                        !isClosed && _editingItemId == pendingItems[i].id,
+                    isSavingPrice:
+                        !isClosed && _savingItemId == pendingItems[i].id,
                     onToggleBuy: () => _startBuyOrCorrect(pendingItems[i]),
                     onConfirmPrice: (price, currency) => _confirmBuyPrice(
                       pendingItems[i],
@@ -497,20 +545,20 @@ class _ShoppingListDetailScreenState
               ],
             ),
           ),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: list.status == ShoppingListStatus.open
-              ? _openAddProductSheet
-              : null,
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
+        if (!isClosed) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _openAddProductSheet,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
+              ),
             ),
+            icon: const Icon(Icons.add),
+            label: const Text('Add product'),
           ),
-          icon: const Icon(Icons.add),
-          label: const Text('Add product'),
-        ),
+        ],
         if (boughtItems.isNotEmpty) ...[
           const SizedBox(height: 20),
           Text('Bought', style: Theme.of(context).textTheme.titleMedium),
@@ -531,8 +579,11 @@ class _ShoppingListDetailScreenState
                     item: boughtItems[i],
                     product: productsById[boughtItems[i].productId],
                     previousPrice: _previousPricesByItemId[boughtItems[i].id],
-                    isConfirmingPrice: _editingItemId == boughtItems[i].id,
-                    isSavingPrice: _savingItemId == boughtItems[i].id,
+                    readOnly: isClosed,
+                    isConfirmingPrice:
+                        !isClosed && _editingItemId == boughtItems[i].id,
+                    isSavingPrice:
+                        !isClosed && _savingItemId == boughtItems[i].id,
                     onUnbuy: () => _unbuyItem(boughtItems[i]),
                     onStartCorrect: () => _startBuyOrCorrect(boughtItems[i]),
                     onConfirmPrice: (price, currency) => _confirmBuyPrice(
@@ -553,11 +604,91 @@ class _ShoppingListDetailScreenState
           key: ShoppingListDetailScreen.sellUsdtCardKey,
           totals: totals,
           rates: widget.rates,
-          isBuyMode: _isBuyMode,
+          isBuyMode: isClosed || _isBuyMode,
           boughtCount: boughtItems.length,
           onOpenRates: widget.onOpenRates,
         ),
       ],
+    );
+  }
+}
+
+class _ClosedListBanner extends StatelessWidget {
+  const _ClosedListBanner({
+    super.key,
+    required this.list,
+    required this.boughtItems,
+    required this.bcvRate,
+  });
+
+  final ShoppingList list;
+  final List<ShoppingListItem> boughtItems;
+  final Decimal? bcvRate;
+
+  ShoppingCloseExpense? _resolveExpenseAmount() {
+    try {
+      return computeShoppingCloseExpense(
+        items: boughtItems,
+        productsById: const {},
+        bcvRate: bcvRate,
+      );
+    } on BusinessRuleException {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.ahorraColors;
+    final closedDate = caracasShoppingDate(list.closedAt ?? list.updatedAt);
+    final dateText = DateFormat('d MMM yyyy', 'en_US').format(closedDate);
+    final closeExpense = _resolveExpenseAmount();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: colors.positive.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
+        border: Border.all(color: colors.positive.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.check_circle_outline,
+              size: 20,
+              color: colors.positive,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Closed on $dateText',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.positive,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (closeExpense != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Expense recorded: ${formatShoppingMoney(closeExpense.amount, closeExpense.currency)}',
+                    style: AhorraTheme.money(
+                      theme.textTheme.bodyMedium,
+                    )?.copyWith(color: theme.colorScheme.onSurface),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

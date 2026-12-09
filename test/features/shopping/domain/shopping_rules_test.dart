@@ -225,5 +225,19 @@ void main() {
         );
       },
     );
+
+    test(
+      'builds deterministic shopping expense id and standard note for a list',
+      () {
+        expect(
+          shoppingExpenseIdForList('list-1'),
+          '1afd7707-7bb1-5299-a613-c59599cb519f',
+        );
+        expect(
+          shoppingExpenseNoteForList('Weekly Market'),
+          'Shopping list: Weekly Market',
+        );
+      },
+    );
   });
 }

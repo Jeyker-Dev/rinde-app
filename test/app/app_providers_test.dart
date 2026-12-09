@@ -5,6 +5,7 @@ import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/db/database_provider.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
+import 'package:ahorra_app/features/expenses/domain/default_categories.dart';
 import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -262,6 +263,117 @@ void main() {
       expect(shoppingSnapshot.usdtValue, Decimal.parse('300.00'));
       expect(shoppingSnapshot.ageText, '14 h ago');
       expect(shoppingSnapshot.isStale, isTrue);
+    },
+  );
+
+  test(
+    'shoppingExpenseGatewayProvider bridges active categories and closeList pushes expense before close action',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final calls = <String>[];
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = _FakeAdapter((options) async {
+          calls.add('${options.method} ${options.path}');
+          if (options.method == 'GET' && options.path == '/sync/changes') {
+            return _jsonResponse(200, {
+              'next_cursor': '2026-12-08T13:00:00Z',
+              'expense_categories': <dynamic>[],
+              'expenses': <dynamic>[],
+              'goals': <dynamic>[],
+              'goal_contributions': <dynamic>[],
+              'products': <dynamic>[],
+              'shopping_lists': <dynamic>[],
+              'shopping_list_items': <dynamic>[],
+              'product_prices': <dynamic>[],
+              'tombstones': <dynamic>[],
+            });
+          }
+          return _jsonResponse(200, const <String, dynamic>{});
+        });
+
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-1',
+              kind: 'bcv',
+              value: Decimal.parse('220.00000000'),
+              valueDate: '2026-12-08',
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-1',
+              kind: 'usdt',
+              value: Decimal.parse('300.00000000'),
+              valueDate: '2026-12-08',
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.expenseCategories)
+          .insert(
+            ExpenseCategoriesCompanion.insert(
+              id: DefaultCategories.groceriesId,
+              name: 'Groceries',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiDioProvider.overrideWithValue(dio),
+          clockProvider.overrideWithValue(() => now),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await db.close();
+      });
+
+      final gateway = container.read(shoppingExpenseGatewayProvider);
+      final categories = await gateway.watchActiveCategories().first;
+      expect(categories.map((c) => c.id), [DefaultCategories.groceriesId]);
+
+      final shoppingRepo = container.read(shoppingRepositoryProvider);
+      final product = await shoppingRepo.createProduct(
+        name: 'Coffee',
+        unit: ProductUnit.kg,
+      );
+      final list = await shoppingRepo.createList(name: 'Market');
+      final item = await shoppingRepo.addItem(
+        listId: list.id,
+        productId: product.id,
+        quantity: Decimal.one,
+      );
+      await shoppingRepo.buyItem(
+        itemId: item.id,
+        price: Decimal.parse('5.00'),
+        currency: ShoppingCurrency.usd,
+      );
+
+      final closed = await shoppingRepo.closeList(
+        listId: list.id,
+        categoryId: DefaultCategories.groceriesId,
+      );
+      await container.read(syncEngineProvider).sync();
+
+      final expensePutIdx = calls.indexOf('PUT /expenses/${closed.expenseId}');
+      final closePostIdx = calls.indexOf(
+        'POST /shopping/lists/${list.id}/close',
+      );
+      expect(expensePutIdx, greaterThanOrEqualTo(0));
+      expect(closePostIdx, greaterThan(expensePutIdx));
     },
   );
 }

@@ -1,4 +1,5 @@
 import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:decimal/decimal.dart';
@@ -248,6 +249,164 @@ void main() {
         expect(mixedMissingBcv.estimated.totalUsd, isNull);
         expect(mixedMissingBcv.estimated.totalVes, isNull);
         expect(mixedMissingBcv.estimated.usdtToSell, isNull);
+      },
+    );
+  });
+
+  group('computeShoppingCloseExpense', () {
+    test(
+      'refuses closing when no item is bought even if pending items exist',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('3.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        expect(
+          () => computeShoppingCloseExpense(
+            items: [
+              makePendingItem(
+                id: 'item-1',
+                productId: coffee.id,
+                quantity: Decimal.one,
+              ),
+            ],
+            productsById: {coffee.id: coffee},
+            bcvRate: Decimal.parse('220.00'),
+          ),
+          throwsA(isA<NothingBoughtException>()),
+        );
+      },
+    );
+
+    test(
+      'uses direct sum and shared currency when all bought items are in USD or VES, ignoring pending items',
+      () {
+        final a = makeProduct(id: 'p-a', name: 'A');
+        final b = makeProduct(id: 'p-b', name: 'B');
+        final pending = makeProduct(
+          id: 'p-pending',
+          name: 'Pending',
+          lastPrice: Decimal.parse('99.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        // 0.150 * 0.10 = 0.015 + 0.150 * 0.20 = 0.030 => 0.045 -> half-even once -> 0.04 USD.
+        final usdResult = computeShoppingCloseExpense(
+          items: [
+            makeBoughtItem(
+              id: 'i-1',
+              productId: a.id,
+              quantity: Decimal.parse('0.150'),
+              boughtPrice: Decimal.parse('0.10'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makeBoughtItem(
+              id: 'i-2',
+              productId: b.id,
+              quantity: Decimal.parse('0.150'),
+              boughtPrice: Decimal.parse('0.20'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makePendingItem(
+              id: 'i-3',
+              productId: pending.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {a.id: a, b.id: b, pending.id: pending},
+          bcvRate: null,
+        );
+
+        expect(usdResult.amount, Decimal.parse('0.04'));
+        expect(usdResult.currency, ShoppingCurrency.usd);
+        expect(usdResult.boughtCount, 2);
+
+        final vesResult = computeShoppingCloseExpense(
+          items: [
+            makeBoughtItem(
+              id: 'i-4',
+              productId: a.id,
+              quantity: Decimal.parse('2.000'),
+              boughtPrice: Decimal.parse('150.25'),
+              boughtCurrency: ShoppingCurrency.ves,
+            ),
+          ],
+          productsById: {a.id: a},
+          bcvRate: null,
+        );
+
+        expect(vesResult.amount, Decimal.parse('300.50'));
+        expect(vesResult.currency, ShoppingCurrency.ves);
+        expect(vesResult.boughtCount, 1);
+      },
+    );
+
+    test(
+      'converts USD bought items to Bs using BCV rate and rounds half-even once when currencies are mixed',
+      () {
+        final coffee = makeProduct(id: 'p-coffee', name: 'Coffee');
+        final bread = makeProduct(id: 'p-bread', name: 'Bread');
+
+        // 1.500 * 1.15 * 100.00 = 172.500 + 2.000 * 100.0025 = 200.005 -> 372.505 -> 372.50
+        final result = computeShoppingCloseExpense(
+          items: [
+            makeBoughtItem(
+              id: 'i-1',
+              productId: coffee.id,
+              quantity: Decimal.parse('1.500'),
+              boughtPrice: Decimal.parse('1.15'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makeBoughtItem(
+              id: 'i-2',
+              productId: bread.id,
+              quantity: Decimal.parse('2.000'),
+              boughtPrice: Decimal.parse('100.0025'),
+              boughtCurrency: ShoppingCurrency.ves,
+            ),
+          ],
+          productsById: {coffee.id: coffee, bread.id: bread},
+          bcvRate: Decimal.parse('100.00'),
+        );
+
+        expect(result.amount, Decimal.parse('372.50'));
+        expect(result.currency, ShoppingCurrency.ves);
+        expect(result.boughtCount, 2);
+      },
+    );
+
+    test(
+      'refuses mixed currencies with CloseRatesUnavailableException when BCV rate is missing',
+      () {
+        final coffee = makeProduct(id: 'p-coffee', name: 'Coffee');
+        final bread = makeProduct(id: 'p-bread', name: 'Bread');
+
+        expect(
+          () => computeShoppingCloseExpense(
+            items: [
+              makeBoughtItem(
+                id: 'i-1',
+                productId: coffee.id,
+                quantity: Decimal.one,
+                boughtPrice: Decimal.parse('2.00'),
+                boughtCurrency: ShoppingCurrency.usd,
+              ),
+              makeBoughtItem(
+                id: 'i-2',
+                productId: bread.id,
+                quantity: Decimal.one,
+                boughtPrice: Decimal.parse('150.00'),
+                boughtCurrency: ShoppingCurrency.ves,
+              ),
+            ],
+            productsById: {coffee.id: coffee, bread.id: bread},
+            bcvRate: null,
+          ),
+          throwsA(isA<CloseRatesUnavailableException>()),
+        );
       },
     );
   });

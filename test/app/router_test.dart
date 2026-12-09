@@ -127,6 +127,7 @@ class _RouterFakeExpensesRepository implements ExpensesRepository {
 
   @override
   Future<Expense> addExpense({
+    String? id,
     required String categoryId,
     required Decimal amount,
     required ExpenseCurrency currency,
@@ -342,6 +343,13 @@ class _RouterFakeShoppingRepository implements ShoppingRepository {
   @override
   Future<ShoppingListItem> unbuyItem({required String itemId}) =>
       throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> closeList({
+    required String listId,
+    required String categoryId,
+    DateTime? spentOn,
+  }) => throw UnimplementedError();
 
   void dispose() {
     _listsController.close();

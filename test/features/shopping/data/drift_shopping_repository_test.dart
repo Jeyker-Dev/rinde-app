@@ -1,7 +1,12 @@
 import 'dart:convert';
 
+import 'package:ahorra_app/app/shopping_expense_gateway.dart';
 import 'package:ahorra_app/core/db/app_database.dart';
+import 'package:ahorra_app/core/ids/uuid_v5.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
+import 'package:ahorra_app/features/expenses/data/drift_expenses_repository.dart';
+import 'package:ahorra_app/features/expenses/domain/default_categories.dart';
+import 'package:ahorra_app/features/expenses/domain/expense.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_sync_handlers.dart';
@@ -17,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late AppDatabase db;
   late SyncQueue queue;
+  late DriftExpensesRepository expensesRepository;
   late DriftShoppingRepository repository;
   var now = DateTime.utc(2026, 12, 7, 12);
 
@@ -24,9 +30,15 @@ void main() {
     now = DateTime.utc(2026, 12, 7, 12);
     db = AppDatabase(NativeDatabase.memory());
     queue = SyncQueue(db, now: () => now);
+    expensesRepository = DriftExpensesRepository(
+      database: db,
+      syncQueue: queue,
+      now: () => now,
+    );
     repository = DriftShoppingRepository(
       database: db,
       syncQueue: queue,
+      expenseGateway: AppShoppingExpenseGateway(expensesRepository),
       now: () => now,
     );
   });
@@ -943,6 +955,397 @@ void main() {
         );
         await expectLater(
           () => repository.unbuyItem(itemId: item.id),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+      },
+    );
+  });
+
+  group('closeList', () {
+    Future<void> seedRates({
+      String bcv = '220.00000000',
+      String usdt = '300.00000000',
+      String valueDate = '2026-12-07',
+    }) async {
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-$valueDate',
+              kind: 'bcv',
+              value: Decimal.parse(bcv),
+              valueDate: valueDate,
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-$valueDate',
+              kind: 'usdt',
+              value: Decimal.parse(usdt),
+              valueDate: valueDate,
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+    }
+
+    Future<void> seedGroceriesCategory() {
+      return db
+          .into(db.expenseCategories)
+          .insert(
+            ExpenseCategoriesCompanion.insert(
+              id: DefaultCategories.groceriesId,
+              name: 'Groceries',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+    }
+
+    test(
+      'closing with two bought items in USD creates deterministic expense in USD, closes list, removes from open lists, streams into expenses, and queues expense upsert before close action',
+      () async {
+        await seedRates();
+        await seedGroceriesCategory();
+
+        final rice = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final oil = await repository.createProduct(
+          name: 'Oil',
+          unit: ProductUnit.l,
+        );
+        final extra = await repository.createProduct(
+          name: 'Pending Sauce',
+          unit: ProductUnit.unit,
+          lastPrice: Decimal.parse('50.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Weekly Market');
+        final item1 = await repository.addItem(
+          listId: list.id,
+          productId: rice.id,
+          quantity: Decimal.parse('2.000'),
+        );
+        final item2 = await repository.addItem(
+          listId: list.id,
+          productId: oil.id,
+          quantity: Decimal.parse('1.500'),
+        );
+        await repository.addItem(
+          listId: list.id,
+          productId: extra.id,
+          quantity: Decimal.one,
+        );
+
+        await repository.buyItem(
+          itemId: item1.id,
+          price: Decimal.parse('1.40'),
+          currency: ShoppingCurrency.usd,
+        );
+        await repository.buyItem(
+          itemId: item2.id,
+          price: Decimal.parse('4.00'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        final expectedExpenseId = uuidV5(
+          '6f3e2c7d-9b5a-4e82-8f1c-3d4e5a6b7c8d',
+          list.id,
+        );
+
+        final closed = await repository.closeList(
+          listId: list.id,
+          categoryId: DefaultCategories.groceriesId,
+        );
+
+        expect(closed.status, ShoppingListStatus.closed);
+        expect(closed.closedAt, now);
+        expect(closed.expenseId, expectedExpenseId);
+
+        // Leaves open lists stream.
+        expect(await repository.watchOpenLists().first, isEmpty);
+
+        // Appears in expenses Drift stream with USD sum (2*1.40 + 1.5*4.00 = 8.80).
+        final monthExpenses = await expensesRepository
+            .watchMonth(2026, 12)
+            .first;
+        expect(monthExpenses, hasLength(1));
+        expect(monthExpenses.single.id, expectedExpenseId);
+        expect(monthExpenses.single.categoryId, DefaultCategories.groceriesId);
+        expect(monthExpenses.single.amount, Decimal.parse('8.80'));
+        expect(monthExpenses.single.currency, ExpenseCurrency.usd);
+        expect(monthExpenses.single.spentOn, DateTime.utc(2026, 12, 7));
+        expect(monthExpenses.single.note, 'Shopping list: Weekly Market');
+        expect(
+          monthExpenses.single.bcvRateValue,
+          Decimal.parse('220.00000000'),
+        );
+        expect(
+          monthExpenses.single.usdtRateValue,
+          Decimal.parse('300.00000000'),
+        );
+
+        // Outbox order: expense upsert precedes shopping_list action:close.
+        final queued = await outbox();
+        final expenseUpsertIndex = queued.indexWhere(
+          (row) =>
+              row.entity == 'expense' &&
+              row.entityId == expectedExpenseId &&
+              row.operation == 'upsert',
+        );
+        final closeActionIndex = queued.indexWhere(
+          (row) =>
+              row.entity == 'shopping_list' &&
+              row.entityId == list.id &&
+              row.operation == 'action:close',
+        );
+        expect(expenseUpsertIndex, greaterThanOrEqualTo(0));
+        expect(closeActionIndex, greaterThan(expenseUpsertIndex));
+
+        final closeAction = queued[closeActionIndex];
+        expect(jsonDecode(closeAction.payload), {
+          'category_id': DefaultCategories.groceriesId,
+          'spent_on': '2026-12-07',
+        });
+
+        final listHandler = ShoppingListSyncHandler(db);
+        expect(listHandler.resourcePath(list.id), '/shopping/lists/${list.id}');
+
+        // Closing again does not create a second expense or second close action.
+        final secondClose = await repository.closeList(
+          listId: list.id,
+          categoryId: DefaultCategories.groceriesId,
+        );
+        expect(secondClose.expenseId, expectedExpenseId);
+        expect(await db.select(db.expenses).get(), hasLength(1));
+        expect(
+          (await outbox()).where((r) => r.operation == 'action:close'),
+          hasLength(1),
+        );
+      },
+    );
+
+    test(
+      'mixed currencies use Bs, converting USD items with BCV rate in force on spent_on and rounding once',
+      () async {
+        await seedRates(bcv: '220.00000000', valueDate: '2026-12-07');
+        await seedGroceriesCategory();
+
+        final coffee = await repository.createProduct(
+          name: 'Coffee',
+          unit: ProductUnit.kg,
+        );
+        final bread = await repository.createProduct(
+          name: 'Bread',
+          unit: ProductUnit.unit,
+        );
+        final list = await repository.createList(name: 'Mixed Market');
+        final item1 = await repository.addItem(
+          listId: list.id,
+          productId: coffee.id,
+          quantity: Decimal.parse('1.500'),
+        );
+        final item2 = await repository.addItem(
+          listId: list.id,
+          productId: bread.id,
+          quantity: Decimal.parse('1.000'),
+        );
+
+        await repository.buyItem(
+          itemId: item1.id,
+          price: Decimal.parse('1.15'),
+          currency: ShoppingCurrency.usd,
+        );
+        await repository.buyItem(
+          itemId: item2.id,
+          price: Decimal.parse('100.00'),
+          currency: ShoppingCurrency.ves,
+        );
+
+        // Next day with a different BCV rate: closing with spentOn = 2026-12-06 uses rate in force on 2026-12-06.
+        await seedRates(bcv: '100.00000000', valueDate: '2026-12-06');
+        now = DateTime.utc(2026, 12, 8, 12);
+
+        final closed = await repository.closeList(
+          listId: list.id,
+          categoryId: DefaultCategories.groceriesId,
+          spentOn: DateTime.utc(2026, 12, 6),
+        );
+
+        final expense = await (db.select(
+          db.expenses,
+        )..where((t) => t.id.equals(closed.expenseId!))).getSingle();
+        // 1.500 * 1.15 * 100.00 + 100.00 = 172.50 + 100.00 = 272.50 VES
+        expect(expense.amount, Decimal.parse('272.50'));
+        expect(expense.currency, 'ves');
+        expect(expense.spentOn, '2026-12-06');
+        expect(expense.bcvRateValue, Decimal.parse('100.00000000'));
+      },
+    );
+
+    test(
+      'refuses close with no bought items, empty category, missing rate on mixed currencies, or deleted list and writes nothing',
+      () async {
+        await seedRates();
+        await seedGroceriesCategory();
+
+        final rice = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final bread = await repository.createProduct(
+          name: 'Bread',
+          unit: ProductUnit.unit,
+        );
+        final emptyList = await repository.createList(name: 'No Bought');
+        await repository.addItem(
+          listId: emptyList.id,
+          productId: rice.id,
+          quantity: Decimal.one,
+        );
+
+        await expectLater(
+          () => repository.closeList(
+            listId: emptyList.id,
+            categoryId: DefaultCategories.groceriesId,
+          ),
+          throwsA(isA<NothingBoughtException>()),
+        );
+
+        await expectLater(
+          () => repository.closeList(listId: emptyList.id, categoryId: '   '),
+          throwsA(isA<ShoppingExpenseCategoryRequiredException>()),
+        );
+
+        // Mixed currencies on a date before any rate exists -> refused.
+        final item1 = await repository.addItem(
+          listId: emptyList.id,
+          productId: bread.id,
+          quantity: Decimal.one,
+        );
+        final riceItem = (await repository.watchListItems(emptyList.id).first)
+            .firstWhere((i) => i.productId == rice.id);
+        await repository.buyItem(
+          itemId: riceItem.id,
+          price: Decimal.parse('2.00'),
+          currency: ShoppingCurrency.usd,
+        );
+        await repository.buyItem(
+          itemId: item1.id,
+          price: Decimal.parse('100.00'),
+          currency: ShoppingCurrency.ves,
+        );
+
+        await expectLater(
+          () => repository.closeList(
+            listId: emptyList.id,
+            categoryId: DefaultCategories.groceriesId,
+            spentOn: DateTime.utc(2026, 12, 1),
+          ),
+          throwsA(isA<CloseRatesUnavailableException>()),
+        );
+
+        // Deleted list -> ShoppingListDeletedException.
+        await (db.update(db.shoppingLists)
+              ..where((t) => t.id.equals(emptyList.id)))
+            .write(ShoppingListsCompanion(deletedAt: Value(now)));
+        await expectLater(
+          () => repository.closeList(
+            listId: emptyList.id,
+            categoryId: DefaultCategories.groceriesId,
+          ),
+          throwsA(isA<ShoppingListDeletedException>()),
+        );
+
+        expect(await db.select(db.expenses).get(), isEmpty);
+        expect(
+          (await outbox()).where((r) => r.operation == 'action:close'),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'a closed list refuses rename, addItem, updateItemQuantity, removeItem, buyItem, and unbuyItem with ShoppingListClosedException',
+      () async {
+        await seedRates();
+        await seedGroceriesCategory();
+
+        final rice = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final beans = await repository.createProduct(
+          name: 'Beans',
+          unit: ProductUnit.kg,
+        );
+        final extra = await repository.createProduct(
+          name: 'Extra',
+          unit: ProductUnit.unit,
+        );
+        final list = await repository.createList(name: 'Closed Market');
+        final boughtItem = await repository.addItem(
+          listId: list.id,
+          productId: rice.id,
+          quantity: Decimal.one,
+        );
+        final pendingItem = await repository.addItem(
+          listId: list.id,
+          productId: beans.id,
+          quantity: Decimal.one,
+        );
+        await repository.buyItem(
+          itemId: boughtItem.id,
+          price: Decimal.parse('2.00'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        await repository.closeList(
+          listId: list.id,
+          categoryId: DefaultCategories.groceriesId,
+        );
+
+        await expectLater(
+          () => repository.renameList(listId: list.id, name: 'Edited'),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.addItem(
+            listId: list.id,
+            productId: extra.id,
+            quantity: Decimal.one,
+          ),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: pendingItem.id,
+            quantity: Decimal.parse('2'),
+          ),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.removeItem(itemId: pendingItem.id),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.buyItem(
+            itemId: pendingItem.id,
+            price: Decimal.parse('3.00'),
+            currency: ShoppingCurrency.usd,
+          ),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.unbuyItem(itemId: boughtItem.id),
           throwsA(isA<ShoppingListClosedException>()),
         );
       },

@@ -12,8 +12,10 @@ abstract interface class ExpensesRepository {
   Stream<List<Expense>> watchMonth(int year, int month, {String? categoryId});
 
   /// Records a new expense locally with the rate preview in force for [spentOn]
-  /// and queues its upload.
+  /// and queues its upload. When [id] is provided, creation is idempotent and
+  /// reuses any existing row with the same [id].
   Future<Expense> addExpense({
+    String? id,
     required String categoryId,
     required Decimal amount,
     required ExpenseCurrency currency,

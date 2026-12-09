@@ -57,6 +57,7 @@ class PendingShoppingItemRow extends StatelessWidget {
     required this.onDecrement,
     required this.onEditQuantity,
     required this.onRemove,
+    this.readOnly = false,
   });
 
   final ShoppingListItem item;
@@ -72,6 +73,7 @@ class PendingShoppingItemRow extends StatelessWidget {
   final VoidCallback? onDecrement;
   final VoidCallback onEditQuantity;
   final VoidCallback onRemove;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -124,13 +126,20 @@ class PendingShoppingItemRow extends StatelessWidget {
       ],
     );
 
-    final stepper = _QuantityStepper(
-      itemId: item.id,
-      quantity: item.quantity,
-      onIncrement: onIncrement,
-      onDecrement: onDecrement,
-      onTapQuantity: onEditQuantity,
-    );
+    final Widget trailingQuantity = readOnly
+        ? Text(
+            '× ${formatItemQuantity(item.quantity)} ${unit.wireValue}',
+            style: AhorraTheme.money(
+              theme.textTheme.bodyMedium,
+            )?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          )
+        : _QuantityStepper(
+            itemId: item.id,
+            quantity: item.quantity,
+            onIncrement: onIncrement,
+            onDecrement: onDecrement,
+            onTapQuantity: onEditQuantity,
+          );
 
     final rowContent = Column(
       mainAxisSize: MainAxisSize.min,
@@ -144,7 +153,7 @@ class PendingShoppingItemRow extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (isBuyMode)
+                        if (!readOnly && isBuyMode)
                           _BuyCheckTarget(
                             key: ShoppingItemRowKeys.buyCheckbox(item.id),
                             checked: false,
@@ -155,12 +164,12 @@ class PendingShoppingItemRow extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    stepper,
+                    trailingQuantity,
                   ],
                 )
               : Row(
                   children: [
-                    if (isBuyMode)
+                    if (!readOnly && isBuyMode)
                       _BuyCheckTarget(
                         key: ShoppingItemRowKeys.buyCheckbox(item.id),
                         checked: false,
@@ -169,11 +178,11 @@ class PendingShoppingItemRow extends StatelessWidget {
                       ),
                     Expanded(child: info),
                     const SizedBox(width: 8),
-                    stepper,
+                    trailingQuantity,
                   ],
                 ),
         ),
-        if (isConfirmingPrice)
+        if (!readOnly && isConfirmingPrice)
           _InlineBuyPricePanel(
             itemId: item.id,
             quantity: item.quantity,
@@ -189,7 +198,7 @@ class PendingShoppingItemRow extends StatelessWidget {
       ],
     );
 
-    if (isConfirmingPrice) {
+    if (readOnly || isConfirmingPrice) {
       return KeyedSubtree(
         key: ShoppingItemRowKeys.item(item.id),
         child: rowContent,
@@ -242,6 +251,7 @@ class BoughtShoppingItemRow extends StatelessWidget {
     required this.onStartCorrect,
     required this.onConfirmPrice,
     required this.onCancelPrice,
+    this.readOnly = false,
   });
 
   final ShoppingListItem item;
@@ -254,6 +264,7 @@ class BoughtShoppingItemRow extends StatelessWidget {
   final Future<String?> Function(Decimal price, ShoppingCurrency currency)
   onConfirmPrice;
   final VoidCallback onCancelPrice;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -287,12 +298,13 @@ class BoughtShoppingItemRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _BuyCheckTarget(
-                key: ShoppingItemRowKeys.buyCheckbox(item.id),
-                checked: true,
-                tooltip: 'Return $productName to pending',
-                onTap: onUnbuy,
-              ),
+              if (!readOnly)
+                _BuyCheckTarget(
+                  key: ShoppingItemRowKeys.buyCheckbox(item.id),
+                  checked: true,
+                  tooltip: 'Return $productName to pending',
+                  onTap: onUnbuy,
+                ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,17 +363,21 @@ class BoughtShoppingItemRow extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                key: ShoppingItemRowKeys.correctBoughtPriceButton(item.id),
-                onPressed: onStartCorrect,
-                tooltip: 'Correct price',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const Icon(Icons.edit_outlined, size: 20),
-              ),
+              if (!readOnly)
+                IconButton(
+                  key: ShoppingItemRowKeys.correctBoughtPriceButton(item.id),
+                  onPressed: onStartCorrect,
+                  tooltip: 'Correct price',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                ),
             ],
           ),
         ),
-        if (isConfirmingPrice)
+        if (!readOnly && isConfirmingPrice)
           _InlineBuyPricePanel(
             itemId: item.id,
             quantity: item.quantity,

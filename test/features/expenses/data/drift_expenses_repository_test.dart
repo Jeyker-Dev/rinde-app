@@ -254,6 +254,43 @@ void main() {
         expect(maxNoteExpense.note, 'a' * 500);
       },
     );
+
+    test(
+      'supports explicit deterministic id and is idempotent when the same id already exists',
+      () async {
+        await seedCategory();
+        await insertRate(
+          id: 'bcv-1',
+          kind: 'bcv',
+          value: '220.00',
+          valueDate: '2026-11-15',
+          fetchedAt: DateTime.utc(2026, 11, 15, 10),
+        );
+
+        const explicitId = '1afd7707-7bb1-5299-a613-c59599cb519f';
+        final first = await repository.addExpense(
+          id: explicitId,
+          categoryId: DefaultCategories.groceriesId,
+          amount: Decimal.parse('14.00'),
+          currency: ExpenseCurrency.usd,
+          spentOn: DateTime.utc(2026, 11, 15),
+          note: 'Shopping list: Weekly',
+        );
+        final second = await repository.addExpense(
+          id: explicitId,
+          categoryId: DefaultCategories.groceriesId,
+          amount: Decimal.parse('14.00'),
+          currency: ExpenseCurrency.usd,
+          spentOn: DateTime.utc(2026, 11, 15),
+          note: 'Shopping list: Weekly',
+        );
+
+        expect(first.id, explicitId);
+        expect(second.id, explicitId);
+        expect(await db.select(db.expenses).get(), hasLength(1));
+        expect(await outbox(), hasLength(1));
+      },
+    );
   });
 
   group('updateExpense', () {

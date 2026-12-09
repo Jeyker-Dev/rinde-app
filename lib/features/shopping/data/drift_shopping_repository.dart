@@ -5,10 +5,12 @@ import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/product_price.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 
@@ -25,13 +27,16 @@ class DriftShoppingRepository implements ShoppingRepository {
   DriftShoppingRepository({
     required AppDatabase database,
     required SyncQueue syncQueue,
+    ShoppingExpenseGateway? expenseGateway,
     DateTime Function()? now,
   }) : _database = database,
        _syncQueue = syncQueue,
+       _expenseGateway = expenseGateway,
        _now = now ?? DateTime.now;
 
   final AppDatabase _database;
   final SyncQueue _syncQueue;
+  final ShoppingExpenseGateway? _expenseGateway;
   final DateTime Function() _now;
 
   @override
@@ -453,6 +458,97 @@ class DriftShoppingRepository implements ShoppingRepository {
         quantity: existing.quantity,
         status: ShoppingItemStatus.pending,
         createdAt: existing.createdAt.toUtc(),
+        updatedAt: nowUtc,
+      );
+    });
+  }
+
+  @override
+  Future<ShoppingList> closeList({
+    required String listId,
+    required String categoryId,
+    DateTime? spentOn,
+  }) async {
+    if (categoryId.trim().isEmpty) {
+      throw const ShoppingExpenseCategoryRequiredException();
+    }
+    final gateway = _expenseGateway;
+    if (gateway == null) {
+      throw StateError('ShoppingExpenseGateway is required to close a list.');
+    }
+
+    return _database.transaction(() async {
+      final listRow = await (_database.select(
+        _database.shoppingLists,
+      )..where((table) => table.id.equals(listId))).getSingleOrNull();
+      if (listRow == null) {
+        throw const ShoppingListNotFoundException();
+      }
+      if (listRow.deletedAt != null) {
+        throw const ShoppingListDeletedException();
+      }
+      if (ShoppingListStatus.fromWire(listRow.status) ==
+          ShoppingListStatus.closed) {
+        return shoppingListFromRow(listRow);
+      }
+
+      final itemRows = await (_database.select(
+        _database.shoppingListItems,
+      )..where((table) => table.listId.equals(listId))).get();
+      final items = itemRows.map(shoppingListItemFromRow).toList();
+
+      final nowUtc = _now().toUtc();
+      final targetDate = spentOn == null
+          ? caracasShoppingDate(nowUtc)
+          : DateTime.utc(spentOn.year, spentOn.month, spentOn.day);
+      final spentOnIso = formatShoppingCalendarDate(targetDate);
+      final bcvRate = await _findRateInForce(_bcvRateKind, spentOnIso);
+
+      final closeExpense = computeShoppingCloseExpense(
+        items: items,
+        productsById: const {},
+        bcvRate: bcvRate?.value,
+      );
+
+      final expenseId = shoppingExpenseIdForList(listRow.id);
+      await gateway.createExpense(
+        id: expenseId,
+        categoryId: categoryId,
+        amount: closeExpense.amount,
+        currency: closeExpense.currency,
+        spentOn: targetDate,
+        note: shoppingExpenseNoteForList(listRow.name),
+      );
+
+      await (_database.update(
+        _database.shoppingLists,
+      )..where((table) => table.id.equals(listId))).write(
+        ShoppingListsCompanion(
+          status: Value(ShoppingListStatus.closed.wireValue),
+          closedAt: Value(nowUtc),
+          expenseId: Value(expenseId),
+          updatedAt: Value(nowUtc),
+        ),
+      );
+
+      await _syncQueue.enqueueAction(
+        entity: shoppingListSyncEntity,
+        id: listId,
+        action: shoppingListCloseAction,
+        payload: shoppingListClosePayload(
+          categoryId: categoryId,
+          spentOnIso: spentOnIso,
+        ),
+      );
+
+      return ShoppingList(
+        id: listRow.id,
+        name: listRow.name,
+        status: ShoppingListStatus.closed,
+        closedAt: nowUtc,
+        expenseId: expenseId,
+        deletedAt: null,
+        createdAt: listRow.createdAt.toUtc(),
         updatedAt: nowUtc,
       );
     });
