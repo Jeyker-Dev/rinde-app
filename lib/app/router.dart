@@ -20,6 +20,8 @@ import 'package:ahorra_app/features/rates/domain/rate_calculations.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_screen.dart';
 import 'package:ahorra_app/features/settings/presentation/settings_screen.dart';
+import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
+import 'package:ahorra_app/features/shopping/presentation/shopping_list_detail_screen.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +35,8 @@ abstract final class AppRoutes {
   static const home = '/home';
   static const income = '/income';
   static const shopping = '/shopping';
+  static const shoppingListDetail = '/shopping/:listId';
+  static String shoppingListDetailPath(String listId) => '/shopping/$listId';
   static const expenses = '/expenses';
   static const addExpense = '/expenses/add';
   static const goals = '/goals';
@@ -147,7 +151,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.shopping,
-                builder: (context, state) => const ShoppingScreen(),
+                builder: (context, state) => const _ShoppingContainer(),
               ),
             ],
           ),
@@ -172,6 +176,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.addExpense,
         builder: (context, state) => const _AddExpenseContainer(),
+      ),
+      GoRoute(
+        path: AppRoutes.shoppingListDetail,
+        builder: (context, state) => _ShoppingListDetailContainer(
+          listId: state.pathParameters['listId']!,
+        ),
       ),
       GoRoute(
         path: AppRoutes.createGoal,
@@ -299,6 +309,46 @@ class _CreateGoalContainer extends ConsumerWidget {
       repository: ref.watch(goalsRepositoryProvider),
       today: caracasToday(now),
       onSaved: () => context.pop(),
+    );
+  }
+}
+
+class _ShoppingContainer extends ConsumerWidget {
+  const _ShoppingContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repository = ref.watch(shoppingRepositoryProvider);
+
+    return ShoppingScreen(
+      repository: repository,
+      onOpenList: (list) =>
+          context.push(AppRoutes.shoppingListDetailPath(list.id)),
+      onCreateList: () async {
+        final created = await showListFormSheet(
+          context: context,
+          repository: repository,
+        );
+        if (created != null && context.mounted) {
+          context.push(AppRoutes.shoppingListDetailPath(created.id));
+        }
+      },
+      onRefresh: ref.watch(syncTriggerProvider),
+    );
+  }
+}
+
+class _ShoppingListDetailContainer extends ConsumerWidget {
+  const _ShoppingListDetailContainer({required this.listId});
+
+  final String listId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ShoppingListDetailScreen(
+      listId: listId,
+      repository: ref.watch(shoppingRepositoryProvider),
+      onRefresh: ref.watch(syncTriggerProvider),
     );
   }
 }

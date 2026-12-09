@@ -283,6 +283,9 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
   Stream<List<ShoppingList>> watchOpenLists() => _inner.watchOpenLists();
 
   @override
+  Stream<ShoppingList?> watchList(String listId) => _inner.watchList(listId);
+
+  @override
   Stream<List<ShoppingListItem>> watchListItems(String listId) =>
       _inner.watchListItems(listId);
 
@@ -314,6 +317,16 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Future<ShoppingList> renameList({
+    required String listId,
+    required String name,
+  }) async {
+    final updated = await _inner.renameList(listId: listId, name: name);
+    unawaited(_onWrite());
+    return updated;
+  }
+
+  @override
   Future<ShoppingListItem> addItem({
     required String listId,
     required String productId,
@@ -326,5 +339,24 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
     );
     unawaited(_onWrite());
     return created;
+  }
+
+  @override
+  Future<ShoppingListItem> updateItemQuantity({
+    required String itemId,
+    required Decimal quantity,
+  }) async {
+    final updated = await _inner.updateItemQuantity(
+      itemId: itemId,
+      quantity: quantity,
+    );
+    unawaited(_onWrite());
+    return updated;
+  }
+
+  @override
+  Future<void> removeItem({required String itemId}) async {
+    await _inner.removeItem(itemId: itemId);
+    unawaited(_onWrite());
   }
 }

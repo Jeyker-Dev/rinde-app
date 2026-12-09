@@ -20,6 +20,11 @@ import 'package:ahorra_app/features/goals/presentation/create_goal_screen.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rates_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
+import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -237,6 +242,100 @@ class _RouterFakeSyncEngine implements SyncEngine {
   Future<SyncRunResult> sync() async {
     syncCalls++;
     return const SyncRunResult(pushed: 0, blocked: 0, offline: false);
+  }
+}
+
+class _RouterFakeShoppingRepository implements ShoppingRepository {
+  final List<ShoppingList> _lists = [];
+  final List<ShoppingListItem> _items = [];
+  final List<Product> _products = [];
+  final _listsController = StreamController<List<ShoppingList>>.broadcast();
+  final _itemsController = StreamController<List<ShoppingListItem>>.broadcast();
+  final _productsController = StreamController<List<Product>>.broadcast();
+
+  @override
+  Stream<List<ShoppingList>> watchOpenLists() async* {
+    yield List.unmodifiable(_lists);
+    yield* _listsController.stream;
+  }
+
+  @override
+  Stream<ShoppingList?> watchList(String listId) async* {
+    ShoppingList? findMatch() {
+      for (final list in _lists) {
+        if (list.id == listId) return list;
+      }
+      return null;
+    }
+
+    yield findMatch();
+    yield* _listsController.stream.map((_) => findMatch());
+  }
+
+  @override
+  Stream<List<ShoppingListItem>> watchListItems(String listId) async* {
+    yield _items.where((item) => item.listId == listId).toList();
+    yield* _itemsController.stream.map(
+      (all) => all.where((item) => item.listId == listId).toList(),
+    );
+  }
+
+  @override
+  Stream<List<Product>> watchActiveProducts() async* {
+    yield List.unmodifiable(_products);
+    yield* _productsController.stream;
+  }
+
+  @override
+  Future<Product> createProduct({
+    required String name,
+    required ProductUnit unit,
+    Decimal? lastPrice,
+    ShoppingCurrency? lastPriceCurrency,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> createList({required String name}) async {
+    final now = DateTime.utc(2026, 11, 25);
+    final created = ShoppingList(
+      id: 'list-${_lists.length + 1}',
+      name: name,
+      status: ShoppingListStatus.open,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _lists.add(created);
+    _listsController.add(List.unmodifiable(_lists));
+    return created;
+  }
+
+  @override
+  Future<ShoppingList> renameList({
+    required String listId,
+    required String name,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShoppingListItem> addItem({
+    required String listId,
+    required String productId,
+    required Decimal quantity,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShoppingListItem> updateItemQuantity({
+    required String itemId,
+    required Decimal quantity,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> removeItem({required String itemId}) =>
+      throw UnimplementedError();
+
+  void dispose() {
+    _listsController.close();
+    _itemsController.close();
+    _productsController.close();
   }
 }
 
@@ -1105,6 +1204,71 @@ void main() {
 
       expect(find.text('\$ 100,00 of \$ 400,00'), findsOneWidget);
       expect(find.text('25,0\u00A0%'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Shopping tab keeps bottom bar and creating a list opens /shopping/:listId without bottom bar',
+    (tester) async {
+      final shoppingRepository = _RouterFakeShoppingRepository();
+      addTearDown(shoppingRepository.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(
+              _RouterFakeGoalsRepository(),
+            ),
+            shoppingRepositoryProvider.overrideWithValue(shoppingRepository),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Shopping'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('No shopping lists yet'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Create list'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(ListFormSheet.nameFieldKey),
+        'Weekend Market',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Weekend Market'), findsOneWidget);
+      expect(
+        find.widgetWithText(OutlinedButton, 'Add product'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Weekend Market'), findsOneWidget);
+      expect(find.text('0 items'), findsOneWidget);
     },
   );
 }

@@ -8,6 +8,8 @@ const shoppingNameMinLength = 1;
 const shoppingNameMaxLength = 80;
 const shoppingPriceScale = 2;
 const shoppingQuantityScale = 3;
+final RegExp _plainDigits = RegExp(r'^\d+$');
+final RegExp _veGroupedInteger = RegExp(r'^\d{1,3}(\.\d{3})*$');
 
 /// Trims [rawName] and validates its length is within 1..80 characters.
 String normalizeProductName(String rawName) => _normalizeName(
@@ -44,6 +46,79 @@ Decimal normalizeItemQuantity(Decimal quantity) => _normalizePositiveDecimal(
   scale: shoppingQuantityScale,
   onInvalid: () => const InvalidItemQuantityException(),
 );
+
+/// Parses user-entered `es-VE` (or dot-decimal) quantity text into a positive
+/// 3-decimal [Decimal].
+Decimal parseItemQuantity(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.startsWith('-')) {
+    throw const InvalidItemQuantityException();
+  }
+  final normalized = _normalizeDecimalInput(trimmed);
+  final parsed = Decimal.tryParse(normalized);
+  if (parsed == null) {
+    throw const InvalidItemQuantityFormatException();
+  }
+  return normalizeItemQuantity(parsed);
+}
+
+String _normalizeDecimalInput(String input) {
+  final unsigned = input.startsWith('+') ? input.substring(1) : input;
+  if (unsigned.isEmpty) {
+    throw const InvalidItemQuantityFormatException();
+  }
+
+  final commaCount = ','.allMatches(unsigned).length;
+  if (commaCount > 1) {
+    throw const InvalidItemQuantityFormatException();
+  }
+
+  if (commaCount == 1) {
+    final parts = unsigned.split(',');
+    final integerPart = parts[0];
+    final fractionPart = parts[1];
+    if (fractionPart.isEmpty || !_plainDigits.hasMatch(fractionPart)) {
+      throw const InvalidItemQuantityFormatException();
+    }
+    final cleanInt = _stripThousandsDots(integerPart);
+    return '$cleanInt.$fractionPart';
+  }
+
+  final dotCount = '.'.allMatches(unsigned).length;
+  if (dotCount == 0) {
+    if (!_plainDigits.hasMatch(unsigned)) {
+      throw const InvalidItemQuantityFormatException();
+    }
+    return unsigned;
+  }
+
+  if (dotCount > 1) {
+    if (!_veGroupedInteger.hasMatch(unsigned)) {
+      throw const InvalidItemQuantityFormatException();
+    }
+    return unsigned.replaceAll('.', '');
+  }
+
+  final parts = unsigned.split('.');
+  final integerPart = parts[0];
+  final fractionPart = parts[1];
+  if (!_plainDigits.hasMatch(integerPart) ||
+      fractionPart.isEmpty ||
+      !_plainDigits.hasMatch(fractionPart)) {
+    throw const InvalidItemQuantityFormatException();
+  }
+  return '$integerPart.$fractionPart';
+}
+
+String _stripThousandsDots(String integerPart) {
+  if (_plainDigits.hasMatch(integerPart)) {
+    return integerPart;
+  }
+  if (_veGroupedInteger.hasMatch(integerPart)) {
+    return integerPart.replaceAll('.', '');
+  }
+  throw const InvalidItemQuantityFormatException();
+}
 
 String _normalizeName(
   String rawName, {

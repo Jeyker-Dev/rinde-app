@@ -8,6 +8,9 @@ abstract interface class ShoppingRepository {
   /// Watches non-deleted open shopping lists ordered newest first, then by id.
   Stream<List<ShoppingList>> watchOpenLists();
 
+  /// Watches a single non-deleted shopping list, emitting `null` if absent or deleted.
+  Stream<ShoppingList?> watchList(String listId);
+
   /// Watches items belonging to [listId] ordered by creation time, then id.
   Stream<List<ShoppingListItem>> watchListItems(String listId);
 
@@ -25,10 +28,25 @@ abstract interface class ShoppingRepository {
   /// Creates an open shopping list locally and queues its sync upsert.
   Future<ShoppingList> createList({required String name});
 
+  /// Renames an open, non-deleted shopping list locally and queues its sync upsert.
+  Future<ShoppingList> renameList({
+    required String listId,
+    required String name,
+  });
+
   /// Adds a pending item to an open shopping list locally and queues its sync upsert.
   Future<ShoppingListItem> addItem({
     required String listId,
     required String productId,
     required Decimal quantity,
   });
+
+  /// Updates the quantity of a pending item locally and queues its sync upsert.
+  Future<ShoppingListItem> updateItemQuantity({
+    required String itemId,
+    required Decimal quantity,
+  });
+
+  /// Physically removes a pending item locally and queues its sync delete.
+  Future<void> removeItem({required String itemId});
 }

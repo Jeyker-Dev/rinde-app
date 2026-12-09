@@ -45,6 +45,16 @@ class DriftShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Stream<ShoppingList?> watchList(String listId) {
+    final query = _database.select(_database.shoppingLists)
+      ..where((table) => table.id.equals(listId) & table.deletedAt.isNull());
+
+    return query.watchSingleOrNull().map(
+      (row) => row == null ? null : shoppingListFromRow(row),
+    );
+  }
+
+  @override
   Stream<List<ShoppingListItem>> watchListItems(String listId) {
     final query = _database.select(_database.shoppingListItems)
       ..where((table) => table.listId.equals(listId))
@@ -163,6 +173,45 @@ class DriftShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Future<ShoppingList> renameList({
+    required String listId,
+    required String name,
+  }) async {
+    final normalizedName = normalizeShoppingListName(name);
+
+    return _database.transaction(() async {
+      final existing = await _requireOpenList(listId);
+      final timestamp = _now().toUtc();
+
+      await (_database.update(
+        _database.shoppingLists,
+      )..where((table) => table.id.equals(listId))).write(
+        ShoppingListsCompanion(
+          name: Value(normalizedName),
+          updatedAt: Value(timestamp),
+        ),
+      );
+
+      await _syncQueue.enqueueUpsert(
+        entity: shoppingListSyncEntity,
+        id: listId,
+        payload: shoppingListUpsertPayload(name: normalizedName),
+      );
+
+      return ShoppingList(
+        id: existing.id,
+        name: normalizedName,
+        status: ShoppingListStatus.fromWire(existing.status),
+        closedAt: existing.closedAt?.toUtc(),
+        expenseId: existing.expenseId,
+        deletedAt: existing.deletedAt?.toUtc(),
+        createdAt: existing.createdAt.toUtc(),
+        updatedAt: timestamp,
+      );
+    });
+  }
+
+  @override
   Future<ShoppingListItem> addItem({
     required String listId,
     required String productId,
@@ -214,6 +263,65 @@ class DriftShoppingRepository implements ShoppingRepository {
     });
   }
 
+  @override
+  Future<ShoppingListItem> updateItemQuantity({
+    required String itemId,
+    required Decimal quantity,
+  }) async {
+    final normalizedQuantity = normalizeItemQuantity(quantity);
+
+    return _database.transaction(() async {
+      final existing = await _requirePendingItemOnOpenList(itemId);
+      final timestamp = _now().toUtc();
+
+      await (_database.update(
+        _database.shoppingListItems,
+      )..where((table) => table.id.equals(itemId))).write(
+        ShoppingListItemsCompanion(
+          quantity: Value(normalizedQuantity),
+          updatedAt: Value(timestamp),
+        ),
+      );
+
+      await _syncQueue.enqueueUpsert(
+        entity: shoppingListItemSyncEntity,
+        id: itemId,
+        payload: shoppingListItemUpsertPayload(
+          listId: existing.listId,
+          productId: existing.productId,
+          quantity: normalizedQuantity,
+        ),
+      );
+
+      return ShoppingListItem(
+        id: existing.id,
+        listId: existing.listId,
+        productId: existing.productId,
+        quantity: normalizedQuantity,
+        status: ShoppingItemStatus.pending,
+        createdAt: existing.createdAt.toUtc(),
+        updatedAt: timestamp,
+      );
+    });
+  }
+
+  @override
+  Future<void> removeItem({required String itemId}) async {
+    await _database.transaction(() async {
+      final existing = await _requirePendingItemOnOpenList(itemId);
+
+      await (_database.delete(
+        _database.shoppingListItems,
+      )..where((table) => table.id.equals(itemId))).go();
+
+      await _syncQueue.enqueueDelete(
+        entity: shoppingListItemSyncEntity,
+        id: itemId,
+        payload: {'list_id': existing.listId},
+      );
+    });
+  }
+
   Future<void> _ensureProductNameAvailable(String normalizedName) async {
     final lowerName = normalizedName.toLowerCase();
     final existing = await _database.select(_database.products).get();
@@ -222,7 +330,7 @@ class DriftShoppingRepository implements ShoppingRepository {
     }
   }
 
-  Future<void> _requireOpenList(String listId) async {
+  Future<ShoppingListRow> _requireOpenList(String listId) async {
     final list = await (_database.select(
       _database.shoppingLists,
     )..where((table) => table.id.equals(listId))).getSingleOrNull();
@@ -235,6 +343,24 @@ class DriftShoppingRepository implements ShoppingRepository {
     if (ShoppingListStatus.fromWire(list.status) != ShoppingListStatus.open) {
       throw const ShoppingListClosedException();
     }
+    return list;
+  }
+
+  Future<ShoppingListItemRow> _requirePendingItemOnOpenList(
+    String itemId,
+  ) async {
+    final item = await (_database.select(
+      _database.shoppingListItems,
+    )..where((table) => table.id.equals(itemId))).getSingleOrNull();
+    if (item == null) {
+      throw const ShoppingListItemNotFoundException();
+    }
+    await _requireOpenList(item.listId);
+    if (ShoppingItemStatus.fromWire(item.status) !=
+        ShoppingItemStatus.pending) {
+      throw const ShoppingItemAlreadyBoughtException();
+    }
+    return item;
   }
 
   Future<void> _requireActiveProduct(String productId) async {

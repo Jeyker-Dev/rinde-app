@@ -249,5 +249,270 @@ void main() {
         });
       },
     );
+
+    test(
+      'watchList streams a single non-deleted list and null when missing or deleted',
+      () async {
+        final list = await repository.createList(name: 'Weekly');
+
+        expect(
+          await repository.watchList(list.id).first,
+          isA<ShoppingList>().having((l) => l.name, 'name', 'Weekly'),
+        );
+        expect(await repository.watchList('missing-list').first, isNull);
+
+        await (db.update(db.shoppingLists)..where((t) => t.id.equals(list.id)))
+            .write(ShoppingListsCompanion(deletedAt: Value(now)));
+
+        expect(await repository.watchList(list.id).first, isNull);
+      },
+    );
+
+    test('renames an open list and enqueues sync upsert', () async {
+      final list = await repository.createList(name: 'Old Name');
+      final renamed = await repository.renameList(
+        listId: list.id,
+        name: '  New Name  ',
+      );
+
+      expect(renamed.id, list.id);
+      expect(renamed.name, 'New Name');
+      expect((await repository.watchList(list.id).first)?.name, 'New Name');
+
+      final queued = await outbox();
+      expect(queued, hasLength(1));
+      expect(queued.single.entity, 'shopping_list');
+      expect(queued.single.entityId, list.id);
+      expect(queued.single.operation, 'upsert');
+      expect(jsonDecode(queued.single.payload), {'name': 'New Name'});
+    });
+
+    test(
+      'refuses renaming a closed or deleted list with named exceptions',
+      () async {
+        await db
+            .into(db.shoppingLists)
+            .insert(
+              ShoppingListsCompanion.insert(
+                id: 'list-closed',
+                name: 'Closed',
+                status: 'closed',
+                closedAt: Value(now),
+                expenseId: const Value('exp-1'),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await db
+            .into(db.shoppingLists)
+            .insert(
+              ShoppingListsCompanion.insert(
+                id: 'list-deleted',
+                name: 'Deleted',
+                status: 'open',
+                deletedAt: Value(now),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        await expectLater(
+          () => repository.renameList(listId: 'list-closed', name: 'Edited'),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.renameList(listId: 'list-deleted', name: 'Edited'),
+          throwsA(isA<ShoppingListDeletedException>()),
+        );
+        await expectLater(
+          () => repository.renameList(listId: 'missing', name: 'Edited'),
+          throwsA(isA<ShoppingListNotFoundException>()),
+        );
+        expect(await outbox(), isEmpty);
+      },
+    );
+
+    test(
+      'updates pending item quantity with 3 decimals and refuses non-positive or bought items',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.parse('1'),
+        );
+
+        final updated = await repository.updateItemQuantity(
+          itemId: item.id,
+          quantity: Decimal.parse('2.3456'),
+        );
+        expect(updated.quantity, Decimal.parse('2.346'));
+
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: item.id,
+            quantity: Decimal.zero,
+          ),
+          throwsA(isA<InvalidItemQuantityException>()),
+        );
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: item.id,
+            quantity: Decimal.parse('-1'),
+          ),
+          throwsA(isA<InvalidItemQuantityException>()),
+        );
+
+        await (db.update(
+          db.shoppingListItems,
+        )..where((t) => t.id.equals(item.id))).write(
+          ShoppingListItemsCompanion(
+            status: const Value('bought'),
+            boughtPrice: Value(Decimal.parse('3.50')),
+            boughtCurrency: const Value('usd'),
+            boughtAt: Value(now),
+          ),
+        );
+
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: item.id,
+            quantity: Decimal.parse('3'),
+          ),
+          throwsA(isA<ShoppingItemAlreadyBoughtException>()),
+        );
+      },
+    );
+
+    test(
+      'removes a pending item physically and queues sync delete; refuses bought item',
+      () async {
+        final rice = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+        );
+        final list = await repository.createList(name: 'Market');
+        final pendingItem = await repository.addItem(
+          listId: list.id,
+          productId: rice.id,
+          quantity: Decimal.parse('2'),
+        );
+        final boughtItem = await repository.addItem(
+          listId: list.id,
+          productId: milk.id,
+          quantity: Decimal.parse('1'),
+        );
+
+        await (db.update(
+          db.shoppingListItems,
+        )..where((t) => t.id.equals(boughtItem.id))).write(
+          ShoppingListItemsCompanion(
+            status: const Value('bought'),
+            boughtPrice: Value(Decimal.parse('2.00')),
+            boughtCurrency: const Value('usd'),
+            boughtAt: Value(now),
+          ),
+        );
+
+        await expectLater(
+          () => repository.removeItem(itemId: boughtItem.id),
+          throwsA(isA<ShoppingItemAlreadyBoughtException>()),
+        );
+
+        await repository.removeItem(itemId: pendingItem.id);
+
+        final remaining = await repository.watchListItems(list.id).first;
+        expect(remaining.map((i) => i.id), [boughtItem.id]);
+
+        final queuedDeletes = (await outbox())
+            .where((row) => row.operation == 'delete')
+            .toList();
+        expect(queuedDeletes, hasLength(1));
+        expect(queuedDeletes.single.entity, 'shopping_list_item');
+        expect(queuedDeletes.single.entityId, pendingItem.id);
+        expect(jsonDecode(queuedDeletes.single.payload), {'list_id': list.id});
+      },
+    );
+
+    test(
+      'refuses item quantity update or removal when item is missing or parent list is closed or deleted',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Coffee',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Closed Soon');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: 'missing-item',
+            quantity: Decimal.parse('2'),
+          ),
+          throwsA(isA<ShoppingListItemNotFoundException>()),
+        );
+        await expectLater(
+          () => repository.removeItem(itemId: 'missing-item'),
+          throwsA(isA<ShoppingListItemNotFoundException>()),
+        );
+
+        await (db.update(
+          db.shoppingLists,
+        )..where((t) => t.id.equals(list.id))).write(
+          ShoppingListsCompanion(
+            status: const Value('closed'),
+            closedAt: Value(now),
+            expenseId: const Value('exp-1'),
+          ),
+        );
+
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: item.id,
+            quantity: Decimal.parse('2'),
+          ),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.removeItem(itemId: item.id),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+
+        await (db.update(
+          db.shoppingLists,
+        )..where((t) => t.id.equals(list.id))).write(
+          ShoppingListsCompanion(
+            status: const Value('open'),
+            closedAt: const Value(null),
+            expenseId: const Value(null),
+            deletedAt: Value(now),
+          ),
+        );
+
+        await expectLater(
+          () => repository.updateItemQuantity(
+            itemId: item.id,
+            quantity: Decimal.parse('2'),
+          ),
+          throwsA(isA<ShoppingListDeletedException>()),
+        );
+        await expectLater(
+          () => repository.removeItem(itemId: item.id),
+          throwsA(isA<ShoppingListDeletedException>()),
+        );
+      },
+    );
   });
 }

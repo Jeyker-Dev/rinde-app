@@ -1,0 +1,125 @@
+import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
+import 'package:ahorra_app/features/shopping/presentation/shopping_sheet_chrome.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Opens the modal bottom sheet to create a list or rename [existingList].
+Future<ShoppingList?> showListFormSheet({
+  required BuildContext context,
+  required ShoppingRepository repository,
+  ShoppingList? existingList,
+}) {
+  return showShoppingModalSheet<ShoppingList>(
+    context: context,
+    builder: (sheetContext) => ListFormSheet(
+      repository: repository,
+      existingList: existingList,
+      onSaved: (list) => Navigator.of(sheetContext).pop(list),
+      onCancel: () => Navigator.of(sheetContext).pop(),
+    ),
+  );
+}
+
+/// Modal bottom sheet form to create or rename an open shopping list.
+class ListFormSheet extends ConsumerStatefulWidget {
+  const ListFormSheet({
+    super.key,
+    required this.repository,
+    this.existingList,
+    this.onSaved,
+    this.onCancel,
+  });
+
+  static const nameFieldKey = Key('list_form_name_field');
+
+  final ShoppingRepository repository;
+  final ShoppingList? existingList;
+  final ValueChanged<ShoppingList>? onSaved;
+  final VoidCallback? onCancel;
+
+  @override
+  ConsumerState<ListFormSheet> createState() => _ListFormSheetState();
+}
+
+class _ListFormSheetState extends ConsumerState<ListFormSheet> {
+  late final TextEditingController _nameController;
+  late final ListFormInitArgs _args = (
+    listId: widget.existingList?.id,
+    initialName: widget.existingList?.name ?? '',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: _args.initialName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final saved = await ref
+        .read(listFormControllerProvider(_args).notifier)
+        .submit(widget.repository);
+    if (saved == null || !mounted) return;
+    if (widget.onSaved != null) {
+      widget.onSaved!(saved);
+      return;
+    }
+    Navigator.of(context).maybePop(saved);
+  }
+
+  void _cancel() {
+    if (widget.onCancel != null) {
+      widget.onCancel!();
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(listFormControllerProvider(_args));
+    final controller = ref.read(listFormControllerProvider(_args).notifier);
+    final theme = Theme.of(context);
+    final title = widget.existingList == null ? 'Create list' : 'Rename list';
+
+    return ShoppingSheetLayout(
+      primaryLabel: 'Save',
+      isSaving: state.isSaving,
+      submitError: state.submitError,
+      onPrimary: _save,
+      onCancel: _cancel,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 16),
+          Text('List name', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          TextField(
+            key: ListFormSheet.nameFieldKey,
+            controller: _nameController,
+            enabled: !state.isSaving,
+            autofocus: true,
+            maxLines: 1,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            onChanged: controller.setNameText,
+            onSubmitted: (_) => _save(),
+            decoration: InputDecoration(
+              hintText: 'e.g. Weekly groceries',
+              errorText: state.nameError,
+              errorMaxLines: 3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

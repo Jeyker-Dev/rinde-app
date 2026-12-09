@@ -64,8 +64,25 @@ final class InvalidItemQuantityException extends BusinessRuleException {
     : super('Quantity must be greater than zero.');
 }
 
+/// Thrown when a user-entered item quantity cannot be parsed as a valid decimal.
+final class InvalidItemQuantityFormatException extends BusinessRuleException {
+  const InvalidItemQuantityFormatException() : super('Enter a valid quantity.');
+}
+
 /// Thrown when adding a product that already exists on the same shopping list.
 final class DuplicateListItemException extends BusinessRuleException {
   const DuplicateListItemException()
     : super('This product is already in the shopping list.');
+}
+
+/// Thrown when a referenced shopping list item does not exist locally.
+final class ShoppingListItemNotFoundException extends BusinessRuleException {
+  const ShoppingListItemNotFoundException()
+    : super('Shopping list item not found.');
+}
+
+/// Thrown when trying to edit or remove an item that is already marked bought.
+final class ShoppingItemAlreadyBoughtException extends BusinessRuleException {
+  const ShoppingItemAlreadyBoughtException()
+    : super('Bought items cannot be modified or removed.');
 }

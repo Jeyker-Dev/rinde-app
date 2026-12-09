@@ -167,5 +167,33 @@ void main() {
       );
       expect(validateProductPricePair(null, null), isNull);
     });
+
+    test('parses positive item quantity strings and rounds to 3 decimals', () {
+      expect(parseItemQuantity('1'), Decimal.parse('1.000'));
+      expect(parseItemQuantity(' 2,5 '), Decimal.parse('2.500'));
+      expect(parseItemQuantity('1.2345'), Decimal.parse('1.234'));
+      expect(parseItemQuantity('0,001'), Decimal.parse('0.001'));
+
+      expect(
+        () => parseItemQuantity('0'),
+        throwsA(isA<InvalidItemQuantityException>()),
+      );
+      expect(
+        () => parseItemQuantity('-1.5'),
+        throwsA(isA<InvalidItemQuantityException>()),
+      );
+      expect(
+        () => parseItemQuantity('0.0004'),
+        throwsA(isA<InvalidItemQuantityException>()),
+      );
+      expect(
+        () => parseItemQuantity(''),
+        throwsA(isA<InvalidItemQuantityException>()),
+      );
+      expect(
+        () => parseItemQuantity('abc'),
+        throwsA(isA<InvalidItemQuantityFormatException>()),
+      );
+    });
   });
 }
