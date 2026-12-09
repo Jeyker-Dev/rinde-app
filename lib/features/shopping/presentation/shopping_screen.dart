@@ -16,14 +16,17 @@ class ShoppingScreen extends ConsumerWidget {
     required this.repository,
     required this.onOpenList,
     required this.onCreateList,
+    this.onOpenSuggestions,
     this.onRefresh,
   });
 
   static const skeletonKey = Key('shopping_loading_skeleton');
+  static const suggestionsButtonKey = Key('shopping_suggestions_button');
 
   final ShoppingRepository repository;
   final ValueChanged<ShoppingList> onOpenList;
   final VoidCallback onCreateList;
+  final VoidCallback? onOpenSuggestions;
   final Future<void> Function()? onRefresh;
 
   static Future<void> _noopRefresh() async {}
@@ -40,8 +43,21 @@ class ShoppingScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shopping'),
+        title: const Text(
+          'Shopping',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
+          TextButton(
+            key: ShoppingScreen.suggestionsButtonKey,
+            onPressed: onOpenSuggestions,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: const Text('Suggestions'),
+          ),
           if (!isInitialLoading && !hasError && !isEmpty && !stackHeaderActions)
             Padding(
               padding: const EdgeInsets.only(right: 12),

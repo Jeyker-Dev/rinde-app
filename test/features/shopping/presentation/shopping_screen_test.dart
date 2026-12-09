@@ -163,6 +163,7 @@ Widget _buildScreen({
   required ShoppingRepository repository,
   ValueChanged<ShoppingList>? onOpenList,
   Future<void> Function(BuildContext context)? onCreateList,
+  VoidCallback? onOpenSuggestions,
   double textScale = 1.0,
 }) {
   return ProviderScope(
@@ -191,6 +192,7 @@ Widget _buildScreen({
               onOpenList(created);
             }
           },
+          onOpenSuggestions: onOpenSuggestions,
         ),
       ),
     ),
@@ -396,6 +398,30 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.widgetWithText(OutlinedButton, 'New list'), findsOneWidget);
       expect(find.text('1 item'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'app bar Suggestions action triggers onOpenSuggestions',
+    (tester) async {
+      final repo = _FakeShoppingRepository();
+      addTearDown(repo.dispose);
+      var openedSuggestions = false;
+
+      await tester.pumpWidget(
+        _buildScreen(
+          repository: repo,
+          onOpenSuggestions: () => openedSuggestions = true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final button = find.widgetWithText(TextButton, 'Suggestions');
+      expect(button, findsOneWidget);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(openedSuggestions, isTrue);
     },
   );
 }

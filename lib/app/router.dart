@@ -23,6 +23,7 @@ import 'package:ahorra_app/features/settings/presentation/settings_screen.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_list_detail_screen.dart';
+import 'package:ahorra_app/features/shopping/presentation/shopping_recommendations_screen.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +37,7 @@ abstract final class AppRoutes {
   static const home = '/home';
   static const income = '/income';
   static const shopping = '/shopping';
+  static const shoppingRecommendations = '/shopping/recommendations';
   static const shoppingListDetail = '/shopping/:listId';
   static String shoppingListDetailPath(String listId) => '/shopping/$listId';
   static const expenses = '/expenses';
@@ -177,6 +179,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.addExpense,
         builder: (context, state) => const _AddExpenseContainer(),
+      ),
+      GoRoute(
+        path: AppRoutes.shoppingRecommendations,
+        builder: (context, state) => const _ShoppingRecommendationsContainer(),
       ),
       GoRoute(
         path: AppRoutes.shoppingListDetail,
@@ -334,6 +340,23 @@ class _ShoppingContainer extends ConsumerWidget {
           context.push(AppRoutes.shoppingListDetailPath(created.id));
         }
       },
+      onOpenSuggestions: () => context.push(AppRoutes.shoppingRecommendations),
+      onRefresh: ref.watch(syncTriggerProvider),
+    );
+  }
+}
+
+class _ShoppingRecommendationsContainer extends ConsumerWidget {
+  const _ShoppingRecommendationsContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(currentTimeProvider);
+    return ShoppingRecommendationsScreen(
+      repository: ref.watch(shoppingRepositoryProvider),
+      todayCaracas: caracasShoppingDate(now),
+      onAddPurchase: () => context.pop(),
+      onOpenRates: () => context.push(AppRoutes.rates),
       onRefresh: ref.watch(syncTriggerProvider),
     );
   }

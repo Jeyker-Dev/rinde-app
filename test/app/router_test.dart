@@ -1296,4 +1296,54 @@ void main() {
       expect(find.text('0 items'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Suggestions action on Shopping tab opens /shopping/recommendations without bottom bar and Add purchase returns to Shopping tab',
+    (tester) async {
+      final shoppingRepository = _RouterFakeShoppingRepository();
+      addTearDown(shoppingRepository.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(
+              _RouterFakeGoalsRepository(),
+            ),
+            shoppingRepositoryProvider.overrideWithValue(shoppingRepository),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Shopping'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'Suggestions'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('No purchases recorded yet'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Add purchase'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('No shopping lists yet'), findsOneWidget);
+    },
+  );
 }
