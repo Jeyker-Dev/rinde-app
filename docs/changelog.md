@@ -2,6 +2,7 @@
 
 ## 2026-12-08
 
+- **Listas de compras e ítems desde la pestaña Shopping (Fase 3 T2)**: se reemplazó el placeholder de `/shopping` (`ShoppingScreen`) por la lista offline-first de listas abiertas desde Drift con conteo de ítems pendientes y creación mediante hoja inferior (`ListFormSheet`), y se agregó la pantalla de detalle en `/shopping/:listId` (`ShoppingListDetailScreen`, sin barra inferior) para renombrar listas abiertas, agregar productos con autocompletado insensible a mayúsculas o crear productos nuevos con nombre y unidad (`AddProductSheet`), ajustar cantidades positivas a 3 decimales con stepper de 48 dp o editor (`EditQuantitySheet`) y quitar ítems pendientes con swipe y snackbar de deshacer, respaldado por `watchList`, `renameList`, `updateItemQuantity` y `removeItem` en `ShoppingRepository` (commit `1f2ec05`).
 - **Payload opcional en borrados de sincronización para ítems de compras (Fase 3 T1b)**: se extendió `SyncQueue.enqueueDelete` y `SyncEngine._push` en `core/sync` para transportar y decodificar un `payload` opcional al borrar (manteniendo `{}` por defecto para gastos y listas), se incluyó `list_id` en `shoppingListItemUpsertPayload` (`DriftShoppingRepository.addItem`) y se precisó el error de `ShoppingListItemSyncHandler.resolveResourcePath` cuando falta `list_id`, habilitando la sincronización tras el borrado físico local de ítems en T2 (commit `187a220`).
 
 ## 2026-12-07
