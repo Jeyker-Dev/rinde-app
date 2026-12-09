@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09
+
+- **Acciones POST en la cola de sincronización para compras (Fase 3 T1c)**: se agregó `SyncQueue.enqueueAction` (guardado en `sync_outbox.operation` como `action:<nombre>` en orden estricto de `seq` sin colisionar con `upsert` ni `delete`), `SyncApi.post` / `DioSyncApi.post` y el despacho `POST <resourcePath>/<action>` en `SyncEngine._push` con las mismas reglas de éxito, reintento y bloqueo `4xx` que `PUT` (manteniendo el `404` como completado solo en `DELETE`), dejando `ShoppingListItemSyncHandler` listo para enviar `buy` y `unbuy` en T3 incluso si la fila local ya fue removida (commit `c75cfd3`).
+
 ## 2026-12-08
 
 - **Listas de compras e ítems desde la pestaña Shopping (Fase 3 T2)**: se reemplazó el placeholder de `/shopping` (`ShoppingScreen`) por la lista offline-first de listas abiertas desde Drift con conteo de ítems pendientes y creación mediante hoja inferior (`ListFormSheet`), y se agregó la pantalla de detalle en `/shopping/:listId` (`ShoppingListDetailScreen`, sin barra inferior) para renombrar listas abiertas, agregar productos con autocompletado insensible a mayúsculas o crear productos nuevos con nombre y unidad (`AddProductSheet`), ajustar cantidades positivas a 3 decimales con stepper de 48 dp o editor (`EditQuantitySheet`) y quitar ítems pendientes con swipe y snackbar de deshacer, respaldado por `watchList`, `renameList`, `updateItemQuantity` y `removeItem` en `ShoppingRepository` (commit `1f2ec05`).

@@ -182,14 +182,14 @@ Copia local de `shopping_list_items` en `ahorra-api`.
 
 ### `sync_outbox` (`SyncOutbox`) y `sync_state` (`SyncState`)
 
-- `sync_outbox` (`seq` autoincremental, `entity`, `entity_id`, `operation` `'upsert'|'delete'`, `payload` JSON, `attempts`, `next_attempt_at`, `last_error`, `created_at`) registra mutaciones locales en orden de envío.
+- `sync_outbox` (`seq` autoincremental, `entity`, `entity_id`, `operation` `'upsert'|'delete'|'action:<nombre>'`, `payload` JSON, `attempts`, `next_attempt_at`, `last_error`, `created_at`) registra mutaciones locales en orden de envío.
 - `sync_state` (`key` PK, `value`) guarda metadatos de sincronización, incluido el cursor incremental `changes_cursor`.
 
 ## Reglas
 
 - Todos los valores monetarios y de tasas se persisten como `TEXT` vía `DecimalTextConverter`.
 - La consulta de la tasa BCV vigente filtra `value_date <= hoy` (hora de Caracas, `UTC-4`) y ordena por `value_date DESC, fetched_at DESC`, sin fallback a tasas futuras.
-- Cada escritura de gastos, categorías, metas, aportes, productos, listas de compras o ítems escribe la tabla local y su entrada en `sync_outbox` dentro de una única transacción Drift; un segundo `upsert` sobre el mismo `(entity, entity_id)` reemplaza el payload pendiente en su misma posición.
+- Cada escritura de gastos, categorías, metas, aportes, productos, listas de compras o ítems escribe la tabla local y su entrada en `sync_outbox` dentro de una única transacción Drift; un segundo `upsert` sobre el mismo `(entity, entity_id)` reemplaza el payload pendiente en su misma posición, mientras que `delete` y `action:<nombre>` conservan el orden estricto de `seq` (`POST <resourcePath>/<nombre>` con las mismas reglas de `PUT`).
 - Al recibir cambios desde `GET /sync/changes` o respuestas `2xx` de `PUT`, las categorías se aplican antes que los gastos, las metas antes que sus aportes y los productos y listas de compras antes que los ítems y precios históricos (por clave foránea), las tasas del servidor reemplazan la vista previa local y un `deleted_at` del servidor prevalece descartando los envíos pendientes de ese `id` (ver [ADR-011](../decisions/ADR-011-client-sync-protocol.md)).
 - Al cerrar sesión se borran los tokens en almacenamiento seguro, pero se conservan los datos locales de Drift (app de un solo usuario).
 - Los archivos generados (`*.g.dart`) nunca se editan a mano.
