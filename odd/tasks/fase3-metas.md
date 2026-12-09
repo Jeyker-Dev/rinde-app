@@ -18,7 +18,7 @@ Objetivo: crear metas de ahorro en USD y registrar aportes en USD o Bs, leyendo 
 
 | ID | Specs | Ruta | Estado | Commit |
 |---|---|---|---|---|
-| T0 | S9 | pendiente (repo `ahorra-api`) | pendiente | — |
+| T0 | S9 | hecha (repo `ahorra-api`) | hecha: merge a `main` y deploy en el VPS, `kind` verificado en `https://ahorra-api.duckdns.org/openapi.json` | `7c3018d`, `add1d13` |
 | T1 | S4, S5, S7, S8 | Antigravity | hecha (`flutter analyze` sin issues, 194 tests en verde) | `6156cff` |
 | T2 | S4, S2, S7 | Antigravity | hecha (`flutter analyze` sin issues, 205 tests en verde) | `a64b5d1` |
 | T3 | S2, S7 | Antigravity | hecha (`flutter analyze` sin issues, 218 tests en verde) | `997caa3` |
