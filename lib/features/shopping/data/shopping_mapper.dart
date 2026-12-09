@@ -113,3 +113,25 @@ Map<String, dynamic> shoppingListItemUpsertPayload({
     'quantity': quantity.toStringAsFixed(shoppingQuantityScale),
   };
 }
+
+/// Builds the JSON payload expected by
+/// `POST /shopping/lists/{list_id}/items/{item_id}/buy` (with `list_id`
+/// preserved for offline path resolution).
+Map<String, dynamic> shoppingItemBuyPayload({
+  required String listId,
+  required Decimal price,
+  required ShoppingCurrency currency,
+}) {
+  return {
+    'list_id': listId,
+    'price': price.toStringAsFixed(shoppingPriceScale),
+    'currency': currency.wireValue,
+  };
+}
+
+/// Builds the JSON payload expected by
+/// `POST /shopping/lists/{list_id}/items/{item_id}/unbuy` (with `list_id`
+/// preserved for offline path resolution).
+Map<String, dynamic> shoppingItemUnbuyPayload({required String listId}) {
+  return {'list_id': listId};
+}

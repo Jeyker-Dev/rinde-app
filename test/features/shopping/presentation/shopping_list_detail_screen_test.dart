@@ -3,13 +3,16 @@ import 'dart:convert';
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
+import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/presentation/add_product_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/edit_quantity_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_list_detail_screen.dart';
+import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
@@ -17,9 +20,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+final _usableRates = ShoppingRatesSnapshot(
+  bcvValue: Decimal.parse('220.00'),
+  usdtValue: Decimal.parse('300.00'),
+  ageText: '2 h ago',
+  isStale: false,
+);
+
 Widget _buildDetailScreen({
   required String listId,
   required ShoppingRepository repository,
+  ShoppingRatesSnapshot? rates,
   double textScale = 1.0,
 }) {
   return ProviderScope(
@@ -31,7 +42,11 @@ Widget _buildDetailScreen({
         ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: ShoppingListDetailScreen(listId: listId, repository: repository),
+      home: ShoppingListDetailScreen(
+        listId: listId,
+        repository: repository,
+        rates: rates ?? _usableRates,
+      ),
     ),
   );
 }
@@ -498,13 +513,19 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('1,500'), findsOneWidget);
-        expect(
-          find.widgetWithText(OutlinedButton, 'Add product'),
-          findsOneWidget,
+        final addProductButton = find.widgetWithText(
+          OutlinedButton,
+          'Add product',
         );
+        await tester.scrollUntilVisible(
+          addProductButton,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(addProductButton, findsOneWidget);
 
         // Also check AddProductSheet with soft keyboard open at 360 dp & 2.0 text scale.
-        await tester.tap(find.widgetWithText(OutlinedButton, 'Add product'));
+        await tester.tap(addProductButton);
         await tester.pumpAndSettle();
         tester.view.viewInsets = const FakeViewPadding(bottom: 260);
         await tester.pumpAndSettle();
@@ -522,4 +543,400 @@ void main() {
       }
     },
   );
+
+  group('buy mode, inline confirmation, totals, and rates', () {
+    Future<void> seedTodayRates() async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-1',
+              kind: 'bcv',
+              value: Decimal.parse('220.00000000'),
+              valueDate: '2026-12-08',
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-1',
+              kind: 'usdt',
+              value: Decimal.parse('300.00000000'),
+              valueDate: '2026-12-08',
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+    }
+
+    testWidgets(
+      'changed price shows old price struck through in on-surface-muted during inline buy confirmation, then moves item to Bought section and updates SellUsdtCard and summary bar',
+      (tester) async {
+        await seedTodayRates();
+        final flour = await repository.createProduct(
+          name: 'Harina PAN',
+          unit: ProductUnit.kg,
+          lastPrice: Decimal.parse('1.25'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Supermarket');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: flour.id,
+          quantity: Decimal.parse('4.000'),
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(listId: list.id, repository: repository),
+          );
+          await tester.pumpAndSettle();
+
+          // List mode shows Go to store and SellUsdtCard totals ($5.00, Bs 1.100,00, 3,67 USDT).
+          expect(
+            find.byKey(ShoppingListDetailScreen.sellUsdtCardKey),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+            findsOneWidget,
+          );
+          expect(find.textContaining('5,00'), findsWidgets);
+          expect(find.textContaining('1.100,00'), findsWidgets);
+          expect(find.textContaining('3,67\u00A0USDT'), findsWidgets);
+
+          // Enter buy mode.
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          // Summary bar now shows disabled Finish shopping button with short note.
+          final finishFinder = find.byKey(
+            ShoppingListDetailScreen.finishShoppingButtonKey,
+          );
+          expect(finishFinder, findsOneWidget);
+          final finishButton = tester.widget<FilledButton>(finishFinder);
+          expect(finishButton.onPressed, isNull);
+
+          // Checkbox is at least 48x48 dp.
+          final checkboxFinder = find.byKey(
+            ShoppingListDetailScreen.buyCheckboxKey(item.id),
+          );
+          expect(checkboxFinder, findsOneWidget);
+          final checkboxSize = tester.getSize(checkboxFinder);
+          expect(checkboxSize.width, greaterThanOrEqualTo(48));
+          expect(checkboxSize.height, greaterThanOrEqualTo(48));
+
+          // Tap checkbox -> opens inline price confirmation prefilled with last_price.
+          await tester.tap(checkboxFinder);
+          await tester.pumpAndSettle();
+
+          final priceField = find.byKey(
+            ShoppingListDetailScreen.priceFieldKey(item.id),
+          );
+          expect(priceField, findsOneWidget);
+          expect(tester.widget<TextField>(priceField).controller?.text, '1,25');
+
+          // Change price -> old price ($ 1,25) shown struck through in on-surface-muted.
+          await tester.enterText(priceField, '1,40');
+          await tester.pumpAndSettle();
+
+          final oldPriceFinder = find.byKey(
+            ShoppingListDetailScreen.oldPriceStrikeKey(item.id),
+          );
+          expect(oldPriceFinder, findsOneWidget);
+          final oldPriceText = tester.widget<Text>(oldPriceFinder);
+          expect(oldPriceText.data, '\$ 1,25');
+          expect(oldPriceText.style?.decoration, TextDecoration.lineThrough);
+          expect(
+            oldPriceText.style?.color,
+            AhorraTheme.light().colorScheme.onSurfaceVariant,
+          );
+
+          // Confirm price -> moves item to Bought section, updates totals ($5.60).
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.confirmPriceButtonKey(item.id)),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Bought'), findsOneWidget);
+          expect(find.textContaining('5,60'), findsWidgets);
+
+          final storedItem = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.id.equals(item.id))).getSingle();
+          expect(storedItem.status, ShoppingItemStatus.bought.wireValue);
+          expect(storedItem.boughtPrice, Decimal.parse('1.40'));
+
+          // Correcting bought item opens the same inline confirmation and preserves bought_at.
+          await tester.tap(
+            find.byKey(
+              ShoppingListDetailScreen.correctBoughtPriceButtonKey(item.id),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(
+              ShoppingListDetailScreen.currencyOptionKey(
+                item.id,
+                ShoppingCurrency.ves,
+              ),
+            ),
+          );
+          await tester.enterText(
+            find.byKey(ShoppingListDetailScreen.priceFieldKey(item.id)),
+            '330,00',
+          );
+          final confirmCorrectFinder = find.byKey(
+            ShoppingListDetailScreen.confirmPriceButtonKey(item.id),
+          );
+          await tester.ensureVisible(confirmCorrectFinder);
+          await tester.tap(confirmCorrectFinder);
+          await tester.pumpAndSettle();
+
+          final correctedItem = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.id.equals(item.id))).getSingle();
+          expect(correctedItem.boughtPrice, Decimal.parse('330.00'));
+          expect(correctedItem.boughtCurrency, 'ves');
+
+          // Unbuying from the bought row returns it to pending.
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.buyCheckboxKey(item.id)),
+          );
+          await tester.pumpAndSettle();
+
+          final unboughtItem = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.id.equals(item.id))).getSingle();
+          expect(unboughtItem.status, ShoppingItemStatus.pending.wireValue);
+          expect(find.text('Bought'), findsNothing);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'missing rates shows StaleRateBanner, omits Bs and USDT values without zeros, and refuses buying with a clear message',
+      (tester) async {
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: milk.id,
+          quantity: Decimal.one,
+        );
+
+        const missingRates = ShoppingRatesSnapshot(
+          bcvValue: null,
+          usdtValue: null,
+          ageText: 'No data',
+          isStale: false,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              rates: missingRates,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(StaleRateBanner), findsOneWidget);
+          expect(
+            find.textContaining(RegExp(r'(^|[\s\u00A0])Bs[\s\u00A0]\d')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining(RegExp(r'(^|[\s\u00A0])0,00([\s\u00A0]|$)')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining(RegExp(r'\d,\d{2}[\s\u00A0]USDT')),
+            findsNothing,
+          );
+          expect(find.textContaining('Sell '), findsNothing);
+
+          // Enter buy mode and tap checkbox -> refuses with clear message, writes nothing.
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.buyCheckboxKey(item.id)),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text("Today's BCV and USDT rates are required before buying."),
+            findsOneWidget,
+          );
+          final storedItem = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.id.equals(item.id))).getSingle();
+          expect(storedItem.status, ShoppingItemStatus.pending.wireValue);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'stale rates shows StaleRateBanner, omits Bs and USDT values without zeros, and refuses buying with a clear message',
+      (tester) async {
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: milk.id,
+          quantity: Decimal.one,
+        );
+
+        final staleRates = ShoppingRatesSnapshot(
+          bcvValue: Decimal.parse('220.00'),
+          usdtValue: Decimal.parse('300.00'),
+          ageText: '14 h ago',
+          isStale: true,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              rates: staleRates,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(StaleRateBanner), findsOneWidget);
+          expect(find.text('Outdated rate · last: 14 h ago'), findsOneWidget);
+          expect(
+            find.textContaining(RegExp(r'(^|[\s\u00A0])Bs[\s\u00A0]\d')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining(RegExp(r'(^|[\s\u00A0])0,00([\s\u00A0]|$)')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining(RegExp(r'\d,\d{2}[\s\u00A0]USDT')),
+            findsNothing,
+          );
+          expect(find.textContaining('Sell '), findsNothing);
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.buyCheckboxKey(item.id)),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text("Today's BCV and USDT rates are required before buying."),
+            findsOneWidget,
+          );
+          final storedItem = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.id.equals(item.id))).getSingle();
+          expect(storedItem.status, ShoppingItemStatus.pending.wireValue);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'renders detail screen with summary bar and inline buy confirmation without overflow or keyboard overlap at 360 dp and 2.0 text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Extra Virgin Olive Oil Imported 1L Bottle',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('9.50'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(
+          name: 'Monthly Supermarket Big Restock List',
+        );
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.parse('1.500'),
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(ShoppingListDetailScreen.summaryBarKey),
+            findsOneWidget,
+          );
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.buyCheckboxKey(item.id)),
+          );
+          await tester.pumpAndSettle();
+
+          tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          final summaryRect = tester.getRect(
+            find.byKey(ShoppingListDetailScreen.summaryBarKey),
+          );
+          expect(summaryRect.bottom, lessThanOrEqualTo(800 - 260));
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+  });
 }

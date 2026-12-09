@@ -8,6 +8,7 @@ const shoppingNameMinLength = 1;
 const shoppingNameMaxLength = 80;
 const shoppingPriceScale = 2;
 const shoppingQuantityScale = 3;
+const _caracasOffset = Duration(hours: 4);
 final RegExp _plainDigits = RegExp(r'^\d+$');
 final RegExp _veGroupedInteger = RegExp(r'^\d{1,3}(\.\d{3})*$');
 
@@ -54,7 +55,10 @@ Decimal parseItemQuantity(String raw) {
   if (trimmed.isEmpty || trimmed.startsWith('-')) {
     throw const InvalidItemQuantityException();
   }
-  final normalized = _normalizeDecimalInput(trimmed);
+  final normalized = _normalizeDecimalInput(
+    trimmed,
+    onInvalidFormat: () => const InvalidItemQuantityFormatException(),
+  );
   final parsed = Decimal.tryParse(normalized);
   if (parsed == null) {
     throw const InvalidItemQuantityFormatException();
@@ -62,15 +66,55 @@ Decimal parseItemQuantity(String raw) {
   return normalizeItemQuantity(parsed);
 }
 
-String _normalizeDecimalInput(String input) {
+/// Parses user-entered `es-VE` (or dot-decimal) unit price text into a positive
+/// 2-decimal [Decimal].
+Decimal parseProductPrice(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    throw const ProductPriceRequiredException();
+  }
+  if (trimmed.startsWith('-')) {
+    throw const InvalidProductPriceException();
+  }
+  final normalized = _normalizeDecimalInput(
+    trimmed,
+    maxFractionDigits: shoppingPriceScale,
+    onInvalidFormat: () => const InvalidProductPriceFormatException(),
+  );
+  final parsed = Decimal.tryParse(normalized);
+  if (parsed == null) {
+    throw const InvalidProductPriceFormatException();
+  }
+  return normalizeProductPrice(parsed);
+}
+
+/// Returns today's calendar date in `America/Caracas` (`UTC-4`) as UTC midnight.
+DateTime caracasShoppingDate(DateTime utcNow) {
+  final shifted = utcNow.toUtc().subtract(_caracasOffset);
+  return DateTime.utc(shifted.year, shifted.month, shifted.day);
+}
+
+/// Formats a calendar [date] as `YYYY-MM-DD`.
+String formatShoppingCalendarDate(DateTime date) {
+  final year = date.year.toString().padLeft(4, '0');
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  return '$year-$month-$day';
+}
+
+String _normalizeDecimalInput(
+  String input, {
+  int? maxFractionDigits,
+  required BusinessRuleException Function() onInvalidFormat,
+}) {
   final unsigned = input.startsWith('+') ? input.substring(1) : input;
   if (unsigned.isEmpty) {
-    throw const InvalidItemQuantityFormatException();
+    throw onInvalidFormat();
   }
 
   final commaCount = ','.allMatches(unsigned).length;
   if (commaCount > 1) {
-    throw const InvalidItemQuantityFormatException();
+    throw onInvalidFormat();
   }
 
   if (commaCount == 1) {
@@ -78,23 +122,29 @@ String _normalizeDecimalInput(String input) {
     final integerPart = parts[0];
     final fractionPart = parts[1];
     if (fractionPart.isEmpty || !_plainDigits.hasMatch(fractionPart)) {
-      throw const InvalidItemQuantityFormatException();
+      throw onInvalidFormat();
     }
-    final cleanInt = _stripThousandsDots(integerPart);
+    if (maxFractionDigits != null && fractionPart.length > maxFractionDigits) {
+      throw onInvalidFormat();
+    }
+    final cleanInt = _stripThousandsDots(
+      integerPart,
+      onInvalidFormat: onInvalidFormat,
+    );
     return '$cleanInt.$fractionPart';
   }
 
   final dotCount = '.'.allMatches(unsigned).length;
   if (dotCount == 0) {
     if (!_plainDigits.hasMatch(unsigned)) {
-      throw const InvalidItemQuantityFormatException();
+      throw onInvalidFormat();
     }
     return unsigned;
   }
 
   if (dotCount > 1) {
     if (!_veGroupedInteger.hasMatch(unsigned)) {
-      throw const InvalidItemQuantityFormatException();
+      throw onInvalidFormat();
     }
     return unsigned.replaceAll('.', '');
   }
@@ -105,19 +155,25 @@ String _normalizeDecimalInput(String input) {
   if (!_plainDigits.hasMatch(integerPart) ||
       fractionPart.isEmpty ||
       !_plainDigits.hasMatch(fractionPart)) {
-    throw const InvalidItemQuantityFormatException();
+    throw onInvalidFormat();
+  }
+  if (maxFractionDigits != null && fractionPart.length > maxFractionDigits) {
+    throw onInvalidFormat();
   }
   return '$integerPart.$fractionPart';
 }
 
-String _stripThousandsDots(String integerPart) {
+String _stripThousandsDots(
+  String integerPart, {
+  required BusinessRuleException Function() onInvalidFormat,
+}) {
   if (_plainDigits.hasMatch(integerPart)) {
     return integerPart;
   }
   if (_veGroupedInteger.hasMatch(integerPart)) {
     return integerPart.replaceAll('.', '');
   }
-  throw const InvalidItemQuantityFormatException();
+  throw onInvalidFormat();
 }
 
 String _normalizeName(

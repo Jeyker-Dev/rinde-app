@@ -29,6 +29,7 @@ import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -257,6 +258,27 @@ class _SyncOnWriteGoalsRepository implements GoalsRepository {
   }
 }
 
+/// Bridges `features/rates` into `features/shopping` without cross-feature imports.
+final shoppingRatesProvider = Provider<ShoppingRatesSnapshot>((ref) {
+  final now = ref.watch(currentTimeProvider);
+  final current =
+      ref.watch(currentRatesProvider).value ??
+      const CurrentRatesSnapshot(bcv: null, usdt: null);
+  final refreshState = ref.watch(ratesRefreshControllerProvider);
+  final oldestFetched = oldestCurrentFetchedAt(current);
+  final isStale = isRateStale(oldestFetchedAt: oldestFetched, now: now);
+
+  return ShoppingRatesSnapshot(
+    bcvValue: current.bcv?.value,
+    usdtValue: current.usdt?.value,
+    ageText: oldestFetched == null
+        ? 'No data'
+        : formatRateAge(oldestFetched, now),
+    isStale: isStale,
+    isOfflineFallback: refreshState.isOfflineFallback,
+  );
+});
+
 /// Offline-first repository for products, shopping lists, and list items.
 final shoppingRepositoryProvider = Provider<ShoppingRepository>((ref) {
   final inner = DriftShoppingRepository(
@@ -358,5 +380,27 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
   Future<void> removeItem({required String itemId}) async {
     await _inner.removeItem(itemId: itemId);
     unawaited(_onWrite());
+  }
+
+  @override
+  Future<ShoppingListItem> buyItem({
+    required String itemId,
+    Decimal? price,
+    ShoppingCurrency? currency,
+  }) async {
+    final bought = await _inner.buyItem(
+      itemId: itemId,
+      price: price,
+      currency: currency,
+    );
+    unawaited(_onWrite());
+    return bought;
+  }
+
+  @override
+  Future<ShoppingListItem> unbuyItem({required String itemId}) async {
+    final reverted = await _inner.unbuyItem(itemId: itemId);
+    unawaited(_onWrite());
+    return reverted;
   }
 }

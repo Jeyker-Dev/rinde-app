@@ -256,6 +256,12 @@ void main() {
       expect(snapshot.usdtValue, Decimal.parse('300.00'));
       expect(snapshot.ageText, '14 h ago');
       expect(snapshot.isStale, isTrue);
+
+      final shoppingSnapshot = container.read(shoppingRatesProvider);
+      expect(shoppingSnapshot.bcvValue, Decimal.parse('220.00'));
+      expect(shoppingSnapshot.usdtValue, Decimal.parse('300.00'));
+      expect(shoppingSnapshot.ageText, '14 h ago');
+      expect(shoppingSnapshot.isStale, isTrue);
     },
   );
 }

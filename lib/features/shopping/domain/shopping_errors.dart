@@ -81,8 +81,32 @@ final class ShoppingListItemNotFoundException extends BusinessRuleException {
     : super('Shopping list item not found.');
 }
 
+/// Thrown when a user-entered product price cannot be parsed as a valid 2-decimal number.
+final class InvalidProductPriceFormatException extends BusinessRuleException {
+  const InvalidProductPriceFormatException()
+    : super('Enter a valid price (up to 2 decimals).');
+}
+
+/// Thrown when buying an item that has no explicit price and no product last price.
+final class ProductPriceRequiredException extends BusinessRuleException {
+  const ProductPriceRequiredException()
+    : super('Enter a unit price before marking this item as bought.');
+}
+
+/// Thrown when today's BCV or USDT rate is missing or stale at purchase time.
+final class ShoppingRatesUnavailableException extends BusinessRuleException {
+  const ShoppingRatesUnavailableException()
+    : super("Today's BCV and USDT rates are required before buying.");
+}
+
 /// Thrown when trying to edit or remove an item that is already marked bought.
 final class ShoppingItemAlreadyBoughtException extends BusinessRuleException {
   const ShoppingItemAlreadyBoughtException()
     : super('Bought items cannot be modified or removed.');
+}
+
+/// Thrown when a rule requires a bought item but the item is still pending.
+final class ShoppingItemAlreadyPendingException extends BusinessRuleException {
+  const ShoppingItemAlreadyPendingException()
+    : super('This item is already pending.');
 }

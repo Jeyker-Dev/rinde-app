@@ -3,6 +3,7 @@ import 'package:ahorra_app/core/ids/uuid_v4.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/product_price.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
@@ -10,6 +11,11 @@ import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
+
+const _bcvRateKind = 'bcv';
+const _usdtRateKind = 'usdt';
+const _buyAction = 'buy';
+const _unbuyAction = 'unbuy';
 
 /// Offline-first Drift implementation of [ShoppingRepository].
 ///
@@ -322,6 +328,136 @@ class DriftShoppingRepository implements ShoppingRepository {
     });
   }
 
+  @override
+  Future<ShoppingListItem> buyItem({
+    required String itemId,
+    Decimal? price,
+    ShoppingCurrency? currency,
+  }) async {
+    final explicitPrice = validateProductPricePair(price, currency);
+
+    return _database.transaction(() async {
+      final existing = await _requireItemOnOpenList(itemId);
+      final product = await _requireProduct(existing.productId);
+      final (targetPrice, targetCurrency) = _resolveBuyPrice(
+        explicitPrice: explicitPrice,
+        explicitCurrency: currency,
+        product: product,
+      );
+
+      final nowUtc = _now().toUtc();
+      final todayIso = formatShoppingCalendarDate(caracasShoppingDate(nowUtc));
+      final bcvRate = await _findRateInForce(_bcvRateKind, todayIso);
+      final usdtRate = await _findRateInForce(_usdtRateKind, todayIso);
+      if (bcvRate == null ||
+          usdtRate == null ||
+          bcvRate.value <= Decimal.zero ||
+          usdtRate.value <= Decimal.zero) {
+        throw const ShoppingRatesUnavailableException();
+      }
+
+      final boughtAt = existing.boughtAt?.toUtc() ?? nowUtc;
+      final recordedOnIso = formatShoppingCalendarDate(
+        caracasShoppingDate(boughtAt),
+      );
+
+      await _upsertPurchasePrice(
+        productId: product.id,
+        itemId: existing.id,
+        price: targetPrice,
+        currency: targetCurrency,
+        recordedOnIso: recordedOnIso,
+        bcvRate: bcvRate,
+        usdtRate: usdtRate,
+        nowUtc: nowUtc,
+      );
+      await _syncProductLastPrice(product.id, nowUtc);
+
+      await (_database.update(
+        _database.shoppingListItems,
+      )..where((table) => table.id.equals(itemId))).write(
+        ShoppingListItemsCompanion(
+          status: Value(ShoppingItemStatus.bought.wireValue),
+          boughtPrice: Value(targetPrice),
+          boughtCurrency: Value(targetCurrency.wireValue),
+          boughtAt: Value(boughtAt),
+          updatedAt: Value(nowUtc),
+        ),
+      );
+
+      await _syncQueue.enqueueAction(
+        entity: shoppingListItemSyncEntity,
+        id: itemId,
+        action: _buyAction,
+        payload: shoppingItemBuyPayload(
+          listId: existing.listId,
+          price: targetPrice,
+          currency: targetCurrency,
+        ),
+      );
+
+      return ShoppingListItem(
+        id: existing.id,
+        listId: existing.listId,
+        productId: existing.productId,
+        quantity: existing.quantity,
+        status: ShoppingItemStatus.bought,
+        boughtPrice: targetPrice,
+        boughtCurrency: targetCurrency,
+        boughtAt: boughtAt,
+        createdAt: existing.createdAt.toUtc(),
+        updatedAt: nowUtc,
+      );
+    });
+  }
+
+  @override
+  Future<ShoppingListItem> unbuyItem({required String itemId}) async {
+    return _database.transaction(() async {
+      final existing = await _requireItemOnOpenList(itemId);
+      if (ShoppingItemStatus.fromWire(existing.status) ==
+          ShoppingItemStatus.pending) {
+        return shoppingListItemFromRow(existing);
+      }
+
+      final nowUtc = _now().toUtc();
+
+      await (_database.delete(
+        _database.productPrices,
+      )..where((table) => table.listItemId.equals(itemId))).go();
+      await _syncProductLastPrice(existing.productId, nowUtc);
+
+      await (_database.update(
+        _database.shoppingListItems,
+      )..where((table) => table.id.equals(itemId))).write(
+        ShoppingListItemsCompanion(
+          status: Value(ShoppingItemStatus.pending.wireValue),
+          boughtPrice: const Value(null),
+          boughtCurrency: const Value(null),
+          boughtAt: const Value(null),
+          updatedAt: Value(nowUtc),
+        ),
+      );
+
+      await _syncQueue.enqueueAction(
+        entity: shoppingListItemSyncEntity,
+        id: itemId,
+        action: _unbuyAction,
+        payload: shoppingItemUnbuyPayload(listId: existing.listId),
+      );
+
+      return ShoppingListItem(
+        id: existing.id,
+        listId: existing.listId,
+        productId: existing.productId,
+        quantity: existing.quantity,
+        status: ShoppingItemStatus.pending,
+        createdAt: existing.createdAt.toUtc(),
+        updatedAt: nowUtc,
+      );
+    });
+  }
+
   Future<void> _ensureProductNameAvailable(String normalizedName) async {
     final lowerName = normalizedName.toLowerCase();
     final existing = await _database.select(_database.products).get();
@@ -346,9 +482,7 @@ class DriftShoppingRepository implements ShoppingRepository {
     return list;
   }
 
-  Future<ShoppingListItemRow> _requirePendingItemOnOpenList(
-    String itemId,
-  ) async {
+  Future<ShoppingListItemRow> _requireItemOnOpenList(String itemId) async {
     final item = await (_database.select(
       _database.shoppingListItems,
     )..where((table) => table.id.equals(itemId))).getSingleOrNull();
@@ -356,6 +490,13 @@ class DriftShoppingRepository implements ShoppingRepository {
       throw const ShoppingListItemNotFoundException();
     }
     await _requireOpenList(item.listId);
+    return item;
+  }
+
+  Future<ShoppingListItemRow> _requirePendingItemOnOpenList(
+    String itemId,
+  ) async {
+    final item = await _requireItemOnOpenList(itemId);
     if (ShoppingItemStatus.fromWire(item.status) !=
         ShoppingItemStatus.pending) {
       throw const ShoppingItemAlreadyBoughtException();
@@ -363,16 +504,129 @@ class DriftShoppingRepository implements ShoppingRepository {
     return item;
   }
 
-  Future<void> _requireActiveProduct(String productId) async {
+  Future<ProductRow> _requireProduct(String productId) async {
     final product = await (_database.select(
       _database.products,
     )..where((table) => table.id.equals(productId))).getSingleOrNull();
     if (product == null) {
       throw const ProductNotFoundException();
     }
+    return product;
+  }
+
+  Future<void> _requireActiveProduct(String productId) async {
+    final product = await _requireProduct(productId);
     if (product.archivedAt != null) {
       throw const ProductArchivedException();
     }
+  }
+
+  (Decimal, ShoppingCurrency) _resolveBuyPrice({
+    required Decimal? explicitPrice,
+    required ShoppingCurrency? explicitCurrency,
+    required ProductRow product,
+  }) {
+    if (explicitPrice != null && explicitCurrency != null) {
+      return (explicitPrice, explicitCurrency);
+    }
+    if (product.lastPrice == null || product.lastPriceCurrency == null) {
+      throw const ProductPriceRequiredException();
+    }
+    return (
+      product.lastPrice!,
+      ShoppingCurrency.fromWire(product.lastPriceCurrency!),
+    );
+  }
+
+  Future<ExchangeRateRow?> _findRateInForce(String kind, String dateIso) {
+    return (_database.select(_database.exchangeRates)
+          ..where(
+            (table) =>
+                table.kind.equals(kind) &
+                table.valueDate.isSmallerOrEqualValue(dateIso),
+          )
+          ..orderBy([
+            (table) => OrderingTerm.desc(table.valueDate),
+            (table) => OrderingTerm.desc(table.fetchedAt),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  Future<void> _upsertPurchasePrice({
+    required String productId,
+    required String itemId,
+    required Decimal price,
+    required ShoppingCurrency currency,
+    required String recordedOnIso,
+    required ExchangeRateRow bcvRate,
+    required ExchangeRateRow usdtRate,
+    required DateTime nowUtc,
+  }) async {
+    final existing = await (_database.select(
+      _database.productPrices,
+    )..where((table) => table.listItemId.equals(itemId))).getSingleOrNull();
+
+    if (existing != null) {
+      await (_database.update(
+        _database.productPrices,
+      )..where((table) => table.id.equals(existing.id))).write(
+        ProductPricesCompanion(
+          price: Value(price),
+          currency: Value(currency.wireValue),
+          recordedOn: Value(recordedOnIso),
+          bcvRateValue: Value(bcvRate.value),
+          bcvRateDate: Value(bcvRate.valueDate),
+          usdtRateValue: Value(usdtRate.value),
+          usdtRateDate: Value(usdtRate.valueDate),
+          updatedAt: Value(nowUtc),
+        ),
+      );
+      return;
+    }
+
+    await _database
+        .into(_database.productPrices)
+        .insert(
+          ProductPricesCompanion.insert(
+            id: newUuidV4(),
+            productId: productId,
+            price: price,
+            currency: currency.wireValue,
+            recordedOn: recordedOnIso,
+            source: ProductPriceSource.purchase.wireValue,
+            listItemId: Value(itemId),
+            bcvRateValue: bcvRate.value,
+            bcvRateDate: bcvRate.valueDate,
+            usdtRateValue: usdtRate.value,
+            usdtRateDate: usdtRate.valueDate,
+            createdAt: nowUtc,
+            updatedAt: nowUtc,
+          ),
+        );
+  }
+
+  Future<void> _syncProductLastPrice(String productId, DateTime nowUtc) async {
+    final latest =
+        await (_database.select(_database.productPrices)
+              ..where((table) => table.productId.equals(productId))
+              ..orderBy([
+                (table) => OrderingTerm.desc(table.recordedOn),
+                (table) => OrderingTerm.desc(table.createdAt),
+                (table) => OrderingTerm.asc(table.id),
+              ])
+              ..limit(1))
+            .getSingleOrNull();
+
+    await (_database.update(
+      _database.products,
+    )..where((table) => table.id.equals(productId))).write(
+      ProductsCompanion(
+        lastPrice: Value(latest?.price),
+        lastPriceCurrency: Value(latest?.currency),
+        updatedAt: Value(nowUtc),
+      ),
+    );
   }
 
   Future<void> _ensureItemAbsent({

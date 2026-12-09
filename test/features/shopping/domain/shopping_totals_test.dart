@@ -1,0 +1,254 @@
+import 'package:ahorra_app/features/shopping/domain/product.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
+import 'package:decimal/decimal.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 8, 12);
+
+  Product makeProduct({
+    required String id,
+    required String name,
+    Decimal? lastPrice,
+    ShoppingCurrency? lastPriceCurrency,
+  }) {
+    return Product(
+      id: id,
+      name: name,
+      unit: ProductUnit.unit,
+      lastPrice: lastPrice,
+      lastPriceCurrency: lastPriceCurrency,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  ShoppingListItem makePendingItem({
+    required String id,
+    required String productId,
+    required Decimal quantity,
+  }) {
+    return ShoppingListItem(
+      id: id,
+      listId: 'list-1',
+      productId: productId,
+      quantity: quantity,
+      status: ShoppingItemStatus.pending,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  ShoppingListItem makeBoughtItem({
+    required String id,
+    required String productId,
+    required Decimal quantity,
+    required Decimal boughtPrice,
+    required ShoppingCurrency boughtCurrency,
+  }) {
+    return ShoppingListItem(
+      id: id,
+      listId: 'list-1',
+      productId: productId,
+      quantity: quantity,
+      status: ShoppingItemStatus.bought,
+      boughtPrice: boughtPrice,
+      boughtCurrency: boughtCurrency,
+      boughtAt: now,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  group('computeShoppingListTotals', () {
+    test(
+      'computes estimated (pending priced + unpriced count) and bought totals using BCV and USDT with single half-even rounding',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('2.50'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final bread = makeProduct(
+          id: 'p-bread',
+          name: 'Bread',
+          lastPrice: Decimal.parse('150.00'),
+          lastPriceCurrency: ShoppingCurrency.ves,
+        );
+        final mystery = makeProduct(id: 'p-mystery', name: 'Mystery');
+        final cheese = makeProduct(
+          id: 'p-cheese',
+          name: 'Cheese',
+          lastPrice: Decimal.parse('4.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        final items = [
+          makePendingItem(
+            id: 'item-1',
+            productId: coffee.id,
+            quantity: Decimal.parse('1.500'),
+          ),
+          makePendingItem(
+            id: 'item-2',
+            productId: bread.id,
+            quantity: Decimal.parse('2.000'),
+          ),
+          makePendingItem(
+            id: 'item-3',
+            productId: mystery.id,
+            quantity: Decimal.one,
+          ),
+          makeBoughtItem(
+            id: 'item-4',
+            productId: cheese.id,
+            quantity: Decimal.parse('1.000'),
+            boughtPrice: Decimal.parse('3.00'),
+            boughtCurrency: ShoppingCurrency.usd,
+          ),
+        ];
+
+        final totals = computeShoppingListTotals(
+          items: items,
+          productsById: {
+            coffee.id: coffee,
+            bread.id: bread,
+            mystery.id: mystery,
+            cheese.id: cheese,
+          },
+          bcvRate: Decimal.parse('100.00'),
+          usdtRate: Decimal.parse('120.00'),
+        );
+
+        // Pending priced: 2.50 * 1.5 * 100 = 375.00 + 150 * 2 = 300.00 -> 675.00 VES
+        expect(totals.estimated.unpricedItems, 1);
+        expect(totals.estimated.totalVes, Decimal.parse('675.00'));
+        expect(totals.estimated.totalUsd, Decimal.parse('6.75'));
+        // 675 / 120 = 5.625 -> half-even rounds to 5.62
+        expect(totals.estimated.usdtToSell, Decimal.parse('5.62'));
+
+        // Bought: 3.00 * 1 * 100 = 300.00 VES -> 3.00 USD, 300 / 120 = 2.50 USDT
+        expect(totals.bought.totalVes, Decimal.parse('300.00'));
+        expect(totals.bought.totalUsd, Decimal.parse('3.00'));
+        expect(totals.bought.usdtToSell, Decimal.parse('2.50'));
+
+        // Updated combined: 675 + 300 = 975.00 VES -> 9.75 USD, 975 / 120 = 8.125 -> 8.12 USDT
+        expect(totals.updated.totalVes, Decimal.parse('975.00'));
+        expect(totals.updated.totalUsd, Decimal.parse('9.75'));
+        expect(totals.updated.usdtToSell, Decimal.parse('8.12'));
+      },
+    );
+
+    test(
+      'never rounds intermediate line totals before summing and applies half-even at 2 decimals once',
+      () {
+        final itemA = makeProduct(
+          id: 'p-a',
+          name: 'A',
+          lastPrice: Decimal.parse('0.10'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final itemB = makeProduct(
+          id: 'p-b',
+          name: 'B',
+          lastPrice: Decimal.parse('0.10'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final itemC = makeProduct(
+          id: 'p-c',
+          name: 'C',
+          lastPrice: Decimal.parse('0.10'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        // Each line = 0.10 * 0.150 = 0.015 USD (if rounded per line to 0.02, sum would be 0.06).
+        // Exact sum = 0.045 USD -> half-even once -> 0.04 USD.
+        final totals = computeShoppingListTotals(
+          items: [
+            makePendingItem(
+              id: 'i-1',
+              productId: itemA.id,
+              quantity: Decimal.parse('0.150'),
+            ),
+            makePendingItem(
+              id: 'i-2',
+              productId: itemB.id,
+              quantity: Decimal.parse('0.150'),
+            ),
+            makePendingItem(
+              id: 'i-3',
+              productId: itemC.id,
+              quantity: Decimal.parse('0.150'),
+            ),
+          ],
+          productsById: {itemA.id: itemA, itemB.id: itemB, itemC.id: itemC},
+          bcvRate: Decimal.parse('100.00'),
+          usdtRate: Decimal.parse('100.00'),
+        );
+
+        expect(totals.estimated.totalVes, Decimal.parse('4.50'));
+        expect(totals.estimated.totalUsd, Decimal.parse('0.04'));
+        expect(totals.estimated.usdtToSell, Decimal.parse('0.04'));
+      },
+    );
+
+    test(
+      'omits Bs and USDT values (never zero) when either rate is missing',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('5.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final bread = makeProduct(
+          id: 'p-bread',
+          name: 'Bread',
+          lastPrice: Decimal.parse('200.00'),
+          lastPriceCurrency: ShoppingCurrency.ves,
+        );
+
+        final usdOnlyMissingUsdt = computeShoppingListTotals(
+          items: [
+            makePendingItem(
+              id: 'i-1',
+              productId: coffee.id,
+              quantity: Decimal.parse('2.000'),
+            ),
+          ],
+          productsById: {coffee.id: coffee},
+          bcvRate: Decimal.parse('100.00'),
+          usdtRate: null,
+        );
+
+        expect(usdOnlyMissingUsdt.estimated.totalUsd, Decimal.parse('10.00'));
+        expect(usdOnlyMissingUsdt.estimated.totalVes, isNull);
+        expect(usdOnlyMissingUsdt.estimated.usdtToSell, isNull);
+
+        final mixedMissingBcv = computeShoppingListTotals(
+          items: [
+            makePendingItem(
+              id: 'i-1',
+              productId: coffee.id,
+              quantity: Decimal.one,
+            ),
+            makePendingItem(
+              id: 'i-2',
+              productId: bread.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {coffee.id: coffee, bread.id: bread},
+          bcvRate: null,
+          usdtRate: Decimal.parse('120.00'),
+        );
+
+        expect(mixedMissingBcv.estimated.totalUsd, isNull);
+        expect(mixedMissingBcv.estimated.totalVes, isNull);
+        expect(mixedMissingBcv.estimated.usdtToSell, isNull);
+      },
+    );
+  });
+}

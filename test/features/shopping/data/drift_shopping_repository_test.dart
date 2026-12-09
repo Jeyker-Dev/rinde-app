@@ -4,6 +4,7 @@ import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
+import 'package:ahorra_app/features/shopping/data/shopping_sync_handlers.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
@@ -511,6 +512,438 @@ void main() {
         await expectLater(
           () => repository.removeItem(itemId: item.id),
           throwsA(isA<ShoppingListDeletedException>()),
+        );
+      },
+    );
+  });
+
+  group('buyItem and unbuyItem', () {
+    Future<void> seedTodayRates({
+      String bcv = '220.00000000',
+      String usdt = '300.00000000',
+      String valueDate = '2026-12-07',
+    }) async {
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-$valueDate',
+              kind: 'bcv',
+              value: Decimal.parse(bcv),
+              valueDate: valueDate,
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-$valueDate',
+              kind: 'usdt',
+              value: Decimal.parse(usdt),
+              valueDate: valueDate,
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+    }
+
+    test(
+      'buy with explicit price and currency sets item to bought, writes product_prices row with today rates, updates last_price, and enqueues buy action',
+      () async {
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.parse('2.000'),
+        );
+
+        final bought = await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('1.455'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        expect(bought.status, ShoppingItemStatus.bought);
+        expect(bought.boughtPrice, Decimal.parse('1.46'));
+        expect(bought.boughtCurrency, ShoppingCurrency.usd);
+        expect(bought.boughtAt, now);
+
+        final storedProduct = await (db.select(
+          db.products,
+        )..where((t) => t.id.equals(product.id))).getSingle();
+        expect(storedProduct.lastPrice, Decimal.parse('1.46'));
+        expect(storedProduct.lastPriceCurrency, 'usd');
+
+        final prices = await db.select(db.productPrices).get();
+        expect(prices, hasLength(1));
+        expect(prices.single.productId, product.id);
+        expect(prices.single.listItemId, item.id);
+        expect(prices.single.source, 'purchase');
+        expect(prices.single.price, Decimal.parse('1.46'));
+        expect(prices.single.currency, 'usd');
+        expect(prices.single.recordedOn, '2026-12-07');
+        expect(prices.single.bcvRateValue, Decimal.parse('220.00000000'));
+        expect(prices.single.bcvRateDate, '2026-12-07');
+        expect(prices.single.usdtRateValue, Decimal.parse('300.00000000'));
+        expect(prices.single.usdtRateDate, '2026-12-07');
+
+        final queuedActions = (await outbox())
+            .where((row) => row.operation == 'action:buy')
+            .toList();
+        expect(queuedActions, hasLength(1));
+        expect(queuedActions.single.entity, 'shopping_list_item');
+        expect(queuedActions.single.entityId, item.id);
+        final decodedPayload =
+            jsonDecode(queuedActions.single.payload) as Map<String, dynamic>;
+        expect(decodedPayload, {
+          'list_id': list.id,
+          'price': '1.46',
+          'currency': 'usd',
+        });
+
+        // Nested path resolves offline using local row or payload list_id.
+        final handler = ShoppingListItemSyncHandler(db);
+        expect(
+          await handler.resolveResourcePath(item.id, decodedPayload),
+          '/shopping/lists/${list.id}/items/${item.id}',
+        );
+        await (db.delete(
+          db.productPrices,
+        )..where((t) => t.listItemId.equals(item.id))).go();
+        await (db.delete(
+          db.shoppingListItems,
+        )..where((t) => t.id.equals(item.id))).go();
+        expect(
+          await handler.resolveResourcePath(item.id, decodedPayload),
+          '/shopping/lists/${list.id}/items/${item.id}',
+        );
+      },
+    );
+
+    test(
+      'buy without explicit price uses product last_price when present',
+      () async {
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Flour',
+          unit: ProductUnit.kg,
+          lastPrice: Decimal.parse('1.25'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.parse('3'),
+        );
+
+        final bought = await repository.buyItem(itemId: item.id);
+
+        expect(bought.status, ShoppingItemStatus.bought);
+        expect(bought.boughtPrice, Decimal.parse('1.25'));
+        expect(bought.boughtCurrency, ShoppingCurrency.usd);
+        expect(await db.select(db.productPrices).get(), hasLength(1));
+      },
+    );
+
+    test(
+      'buy with no price and a product with no last_price is refused with ProductPriceRequiredException and writes nothing',
+      () async {
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Butter',
+          unit: ProductUnit.unit,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await expectLater(
+          () => repository.buyItem(itemId: item.id),
+          throwsA(isA<ProductPriceRequiredException>()),
+        );
+        await expectLater(
+          () =>
+              repository.buyItem(itemId: item.id, price: Decimal.parse('2.00')),
+          throwsA(isA<IncompleteProductPriceException>()),
+        );
+
+        final storedItem = await (db.select(
+          db.shoppingListItems,
+        )..where((t) => t.id.equals(item.id))).getSingle();
+        expect(storedItem.status, 'pending');
+        expect(storedItem.boughtPrice, isNull);
+        expect(await db.select(db.productPrices).get(), isEmpty);
+        expect(
+          (await outbox()).where((r) => r.operation.startsWith('action:')),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'buy with no rates today is refused with ShoppingRatesUnavailableException and writes nothing',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Sugar',
+          unit: ProductUnit.kg,
+          lastPrice: Decimal.parse('1.80'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await expectLater(
+          () => repository.buyItem(
+            itemId: item.id,
+            price: Decimal.parse('1.90'),
+            currency: ShoppingCurrency.usd,
+          ),
+          throwsA(isA<ShoppingRatesUnavailableException>()),
+        );
+
+        // Also refuse if only one of the two rates exists.
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'bcv-only',
+                kind: 'bcv',
+                value: Decimal.parse('220.00'),
+                valueDate: '2026-12-07',
+                origin: 'bcv_html',
+                status: 'confirmed',
+                fetchedAt: now,
+              ),
+            );
+        await expectLater(
+          () => repository.buyItem(
+            itemId: item.id,
+            price: Decimal.parse('1.90'),
+            currency: ShoppingCurrency.usd,
+          ),
+          throwsA(isA<ShoppingRatesUnavailableException>()),
+        );
+
+        final storedItem = await (db.select(
+          db.shoppingListItems,
+        )..where((t) => t.id.equals(item.id))).getSingle();
+        expect(storedItem.status, 'pending');
+        expect(await db.select(db.productPrices).get(), isEmpty);
+        expect(
+          (await outbox()).where((r) => r.operation.startsWith('action:')),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'buying an already-bought item corrects the same purchase row and keeps original bought_at',
+      () async {
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Cheese',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        final originalBoughtAt = now;
+        await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('8.00'),
+          currency: ShoppingCurrency.usd,
+        );
+        final firstPriceId = (await db.select(db.productPrices).getSingle()).id;
+
+        now = DateTime.utc(2026, 12, 8, 15);
+        await seedTodayRates(
+          bcv: '225.00000000',
+          usdt: '310.00000000',
+          valueDate: '2026-12-08',
+        );
+
+        final corrected = await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('1900.00'),
+          currency: ShoppingCurrency.ves,
+        );
+
+        expect(corrected.status, ShoppingItemStatus.bought);
+        expect(corrected.boughtPrice, Decimal.parse('1900.00'));
+        expect(corrected.boughtCurrency, ShoppingCurrency.ves);
+        expect(corrected.boughtAt, originalBoughtAt);
+
+        final prices = await db.select(db.productPrices).get();
+        expect(prices, hasLength(1));
+        expect(prices.single.id, firstPriceId);
+        expect(prices.single.price, Decimal.parse('1900.00'));
+        expect(prices.single.currency, 'ves');
+        expect(prices.single.recordedOn, '2026-12-07');
+        expect(prices.single.bcvRateValue, Decimal.parse('225.00000000'));
+        expect(prices.single.usdtRateValue, Decimal.parse('310.00000000'));
+
+        final storedProduct = await (db.select(
+          db.products,
+        )..where((t) => t.id.equals(product.id))).getSingle();
+        expect(storedProduct.lastPrice, Decimal.parse('1900.00'));
+        expect(storedProduct.lastPriceCurrency, 'ves');
+      },
+    );
+
+    test(
+      'unbuy returns item to pending, restores product last_price to remaining purchase or clears it when none remain, and enqueues unbuy action',
+      () async {
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+        );
+        final list1 = await repository.createList(name: 'List 1');
+        final list2 = await repository.createList(name: 'List 2');
+        final item1 = await repository.addItem(
+          listId: list1.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+        final item2 = await repository.addItem(
+          listId: list2.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await repository.buyItem(
+          itemId: item1.id,
+          price: Decimal.parse('2.10'),
+          currency: ShoppingCurrency.usd,
+        );
+        now = DateTime.utc(2026, 12, 8, 12);
+        await seedTodayRates(valueDate: '2026-12-08');
+        await repository.buyItem(
+          itemId: item2.id,
+          price: Decimal.parse('2.40'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        // Unbuy latest purchase -> restores to item1's price (2.10 usd).
+        final unbought2 = await repository.unbuyItem(itemId: item2.id);
+        expect(unbought2.status, ShoppingItemStatus.pending);
+        expect(unbought2.boughtPrice, isNull);
+        expect(unbought2.boughtCurrency, isNull);
+        expect(unbought2.boughtAt, isNull);
+
+        var storedProduct = await (db.select(
+          db.products,
+        )..where((t) => t.id.equals(product.id))).getSingle();
+        expect(storedProduct.lastPrice, Decimal.parse('2.10'));
+        expect(storedProduct.lastPriceCurrency, 'usd');
+
+        // Unbuy remaining purchase -> clears last_price.
+        await repository.unbuyItem(itemId: item1.id);
+        storedProduct = await (db.select(
+          db.products,
+        )..where((t) => t.id.equals(product.id))).getSingle();
+        expect(storedProduct.lastPrice, isNull);
+        expect(storedProduct.lastPriceCurrency, isNull);
+        expect(await db.select(db.productPrices).get(), isEmpty);
+
+        final unbuyActions = (await outbox())
+            .where((row) => row.operation == 'action:unbuy')
+            .toList();
+        expect(unbuyActions, hasLength(2));
+        final payload =
+            jsonDecode(unbuyActions.first.payload) as Map<String, dynamic>;
+        expect(payload, {'list_id': list2.id});
+
+        final handler = ShoppingListItemSyncHandler(db);
+        expect(
+          await handler.resolveResourcePath(item2.id, payload),
+          '/shopping/lists/${list2.id}/items/${item2.id}',
+        );
+      },
+    );
+
+    test('unbuying a pending item is a no-op', () async {
+      final product = await repository.createProduct(
+        name: 'Pasta',
+        unit: ProductUnit.unit,
+        lastPrice: Decimal.parse('1.50'),
+        lastPriceCurrency: ShoppingCurrency.usd,
+      );
+      final list = await repository.createList(name: 'Market');
+      final item = await repository.addItem(
+        listId: list.id,
+        productId: product.id,
+        quantity: Decimal.one,
+      );
+
+      final result = await repository.unbuyItem(itemId: item.id);
+      expect(result.status, ShoppingItemStatus.pending);
+
+      final storedProduct = await (db.select(
+        db.products,
+      )..where((t) => t.id.equals(product.id))).getSingle();
+      expect(storedProduct.lastPrice, Decimal.parse('1.50'));
+      expect(
+        (await outbox()).where((r) => r.operation == 'action:unbuy'),
+        isEmpty,
+      );
+    });
+
+    test(
+      'buyItem and unbuyItem refuse closed or deleted lists with named exceptions',
+      () async {
+        await seedTodayRates();
+        final product = await repository.createProduct(
+          name: 'Oil',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('4.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await (db.update(
+          db.shoppingLists,
+        )..where((t) => t.id.equals(list.id))).write(
+          ShoppingListsCompanion(
+            status: const Value('closed'),
+            closedAt: Value(now),
+            expenseId: const Value('exp-1'),
+          ),
+        );
+
+        await expectLater(
+          () => repository.buyItem(itemId: item.id),
+          throwsA(isA<ShoppingListClosedException>()),
+        );
+        await expectLater(
+          () => repository.unbuyItem(itemId: item.id),
+          throwsA(isA<ShoppingListClosedException>()),
         );
       },
     );

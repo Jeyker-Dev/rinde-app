@@ -348,6 +348,8 @@ class _ShoppingListDetailContainer extends ConsumerWidget {
     return ShoppingListDetailScreen(
       listId: listId,
       repository: ref.watch(shoppingRepositoryProvider),
+      rates: ref.watch(shoppingRatesProvider),
+      onOpenRates: () => context.push(AppRoutes.rates),
       onRefresh: ref.watch(syncTriggerProvider),
     );
   }

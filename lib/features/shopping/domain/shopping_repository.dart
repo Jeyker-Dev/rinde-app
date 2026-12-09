@@ -49,4 +49,18 @@ abstract interface class ShoppingRepository {
 
   /// Physically removes a pending item locally and queues its sync delete.
   Future<void> removeItem({required String itemId});
+
+  /// Marks an item bought (or corrects an already-bought item) with an optional
+  /// explicit [price] and [currency] pair, recording today's rates and queuing
+  /// a sync `buy` action.
+  Future<ShoppingListItem> buyItem({
+    required String itemId,
+    Decimal? price,
+    ShoppingCurrency? currency,
+  });
+
+  /// Reverts a bought item to pending, restores the product's last price from
+  /// remaining purchases (or clears it), and queues a sync `unbuy` action.
+  /// Unbuying a pending item is a no-op.
+  Future<ShoppingListItem> unbuyItem({required String itemId});
 }

@@ -195,5 +195,35 @@ void main() {
         throwsA(isA<InvalidItemQuantityFormatException>()),
       );
     });
+
+    test(
+      'parses positive unit price strings and rejects blank, zero, negative, or >2 decimals',
+      () {
+        expect(parseProductPrice('1,40'), Decimal.parse('1.40'));
+        expect(parseProductPrice('1.234,56'), Decimal.parse('1234.56'));
+        expect(parseProductPrice('8.5'), Decimal.parse('8.50'));
+
+        expect(
+          () => parseProductPrice('   '),
+          throwsA(isA<ProductPriceRequiredException>()),
+        );
+        expect(
+          () => parseProductPrice('0'),
+          throwsA(isA<InvalidProductPriceException>()),
+        );
+        expect(
+          () => parseProductPrice('-1.20'),
+          throwsA(isA<InvalidProductPriceException>()),
+        );
+        expect(
+          () => parseProductPrice('1,234'),
+          throwsA(isA<InvalidProductPriceFormatException>()),
+        );
+        expect(
+          () => parseProductPrice('abc'),
+          throwsA(isA<InvalidProductPriceFormatException>()),
+        );
+      },
+    );
   });
 }

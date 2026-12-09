@@ -14,6 +14,32 @@ const _unexpectedSaveListErrorMessage = 'Could not save list. Try again.';
 const _unexpectedAddProductErrorMessage = 'Could not add product. Try again.';
 const _unexpectedQuantityErrorMessage = 'Could not update quantity. Try again.';
 
+/// Current exchange-rate snapshot needed by Shopping without coupling
+/// `features/shopping` to `features/rates`.
+class ShoppingRatesSnapshot {
+  const ShoppingRatesSnapshot({
+    this.bcvValue,
+    this.usdtValue,
+    required this.ageText,
+    required this.isStale,
+    this.isOfflineFallback = false,
+  });
+
+  final Decimal? bcvValue;
+  final Decimal? usdtValue;
+  final String ageText;
+  final bool isStale;
+  final bool isOfflineFallback;
+
+  bool get hasMissingRate =>
+      bcvValue == null ||
+      usdtValue == null ||
+      bcvValue! <= Decimal.zero ||
+      usdtValue! <= Decimal.zero;
+
+  bool get isUsable => !hasMissingRate && !isStale;
+}
+
 /// Watches non-deleted open shopping lists ordered newest first, then id.
 final openShoppingListsProvider = StreamProvider.autoDispose
     .family<List<ShoppingList>, ShoppingRepository>(
@@ -73,6 +99,15 @@ String formatItemQuantity(Decimal quantity) {
   return formatVeDecimal(quantity, decimals: shoppingQuantityScale);
 }
 
+/// Formats [amount] with its currency prefix (`$ 1,40` or `Bs 330,00`).
+String formatShoppingMoney(Decimal amount, ShoppingCurrency currency) {
+  final formatted = formatVeDecimal(amount, decimals: shoppingPriceScale);
+  return switch (currency) {
+    ShoppingCurrency.usd => '\$ $formatted',
+    ShoppingCurrency.ves => 'Bs $formatted',
+  };
+}
+
 /// Maps domain rule exceptions in `shopping_errors.dart` to short English UI copy.
 String mapShoppingError(BusinessRuleException exception) {
   return switch (exception) {
@@ -83,6 +118,16 @@ String mapShoppingError(BusinessRuleException exception) {
     ShoppingListDeletedException() => 'This shopping list was deleted.',
     InvalidProductNameException() =>
       'Product name must be between 1 and 80 characters.',
+    InvalidProductPriceException() =>
+      'Product price must be greater than zero.',
+    InvalidProductPriceFormatException() =>
+      'Enter a valid price (up to 2 decimals).',
+    IncompleteProductPriceException() =>
+      'Price and currency must be provided together.',
+    ProductPriceRequiredException() =>
+      'Enter a unit price before marking this item as bought.',
+    ShoppingRatesUnavailableException() =>
+      "Today's BCV and USDT rates are required before buying.",
     ProductNameTakenException() => 'A product with this name already exists.',
     ProductNotFoundException() => 'Product not found.',
     ProductArchivedException() => 'Archived products cannot be added.',
@@ -93,6 +138,7 @@ String mapShoppingError(BusinessRuleException exception) {
     ShoppingListItemNotFoundException() => 'Item not found.',
     ShoppingItemAlreadyBoughtException() =>
       'Bought items cannot be modified or removed.',
+    ShoppingItemAlreadyPendingException() => 'This item is already pending.',
     _ => exception.message,
   };
 }
