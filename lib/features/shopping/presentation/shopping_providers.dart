@@ -5,8 +5,10 @@ import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,6 +67,134 @@ final shoppingListItemsProvider = StreamProvider.autoDispose
 final activeProductsProvider = StreamProvider.autoDispose
     .family<List<Product>, ShoppingRepository>(
       (ref, repository) => repository.watchActiveProducts(),
+    );
+
+/// Watches purchase history records (`source = purchase`) in non-deleted lists.
+final purchaseRecordsProvider = StreamProvider.autoDispose
+    .family<List<PurchaseRecord>, ShoppingRepository>(
+      (ref, repository) => repository.watchPurchaseRecords(),
+    );
+
+/// Bridges `shoppingRatesProvider` from `lib/app/` into `features/shopping`
+/// without creating a cross-feature or upward import.
+final shoppingRatesBridgeProvider = Provider<ShoppingRatesSnapshot>(
+  (ref) => const ShoppingRatesSnapshot(ageText: 'No data', isStale: false),
+);
+
+/// Arguments for [shoppingRecommendationsProvider].
+@immutable
+class ShoppingRecommendationsArgs {
+  const ShoppingRecommendationsArgs({
+    required this.repository,
+    required this.today,
+    this.rates,
+  });
+
+  final ShoppingRepository repository;
+  final DateTime today;
+  final ShoppingRatesSnapshot? rates;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is ShoppingRecommendationsArgs &&
+            repository == other.repository &&
+            today == other.today &&
+            rates == other.rates;
+  }
+
+  @override
+  int get hashCode => Object.hash(repository, today, rates);
+}
+
+/// Combined recommendations list, estimated totals, and active exchange rates.
+@immutable
+class ShoppingRecommendationsData {
+  const ShoppingRecommendationsData({
+    required this.items,
+    required this.totals,
+    required this.rates,
+  });
+
+  final List<ShoppingRecommendation> items;
+  final ShoppingListTotals totals;
+  final ShoppingRatesSnapshot rates;
+}
+
+const _recommendationsListId = 'recommendations';
+
+/// Combines purchase history, active catalog products, and today's rates into
+/// the due-soon recommendation list and its estimated totals.
+final shoppingRecommendationsProvider = Provider.autoDispose
+    .family<AsyncValue<ShoppingRecommendationsData>, ShoppingRecommendationsArgs>(
+      (ref, args) {
+        final purchasesAsync = ref.watch(
+          purchaseRecordsProvider(args.repository),
+        );
+        final productsAsync = ref.watch(
+          activeProductsProvider(args.repository),
+        );
+        final bridgedRates = ref.watch(shoppingRatesBridgeProvider);
+        final rates = args.rates ?? bridgedRates;
+
+        if (purchasesAsync.hasError) {
+          return AsyncValue.error(
+            purchasesAsync.error!,
+            purchasesAsync.stackTrace ?? StackTrace.current,
+          );
+        }
+        if (productsAsync.hasError) {
+          return AsyncValue.error(
+            productsAsync.error!,
+            productsAsync.stackTrace ?? StackTrace.current,
+          );
+        }
+        if ((purchasesAsync.isLoading && !purchasesAsync.hasValue) ||
+            (productsAsync.isLoading && !productsAsync.hasValue)) {
+          return const AsyncValue.loading();
+        }
+
+        final purchases = purchasesAsync.value ?? const <PurchaseRecord>[];
+        final products = productsAsync.value ?? const <Product>[];
+        final productsById = {
+          for (final product in products) product.id: product,
+        };
+        final items = computeShoppingRecommendations(
+          purchases: purchases,
+          productsById: productsById,
+          today: args.today,
+        );
+        final pendingItems = items
+            .map(
+              (rec) => ShoppingListItem(
+                id: rec.productId,
+                listId: _recommendationsListId,
+                productId: rec.productId,
+                quantity: rec.suggestedQuantity,
+                status: ShoppingItemStatus.pending,
+                createdAt: args.today,
+                updatedAt: args.today,
+              ),
+            )
+            .toList();
+
+        final effectiveBcv = rates.isUsable ? rates.bcvValue : null;
+        final effectiveUsdt = rates.isUsable ? rates.usdtValue : null;
+        final totals = computeShoppingListTotals(
+          items: pendingItems,
+          productsById: productsById,
+          bcvRate: effectiveBcv,
+          usdtRate: effectiveUsdt,
+        );
+
+        return AsyncValue.data(
+          ShoppingRecommendationsData(
+            items: items,
+            totals: totals,
+            rates: rates,
+          ),
+        );
+      },
     );
 
 /// Watches active expense categories through [ShoppingExpenseGateway].

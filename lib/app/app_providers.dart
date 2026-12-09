@@ -30,6 +30,7 @@ import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
 import 'package:decimal/decimal.dart';
@@ -50,6 +51,9 @@ final List<Override> appProviderOverrides = [
   }),
   expensesClockProvider.overrideWith((ref) => ref.watch(clockProvider)),
   authClockProvider.overrideWith((ref) => ref.watch(clockProvider)),
+  shoppingRatesBridgeProvider.overrideWith(
+    (ref) => ref.watch(shoppingRatesProvider),
+  ),
 ];
 
 /// Local write queue recording offline mutations for [syncEngineProvider].
@@ -323,6 +327,10 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
 
   @override
   Stream<List<Product>> watchActiveProducts() => _inner.watchActiveProducts();
+
+  @override
+  Stream<List<PurchaseRecord>> watchPurchaseRecords() =>
+      _inner.watchPurchaseRecords();
 
   @override
   Future<Product> createProduct({

@@ -14,6 +14,7 @@ import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
@@ -1348,6 +1349,123 @@ void main() {
           () => repository.unbuyItem(itemId: boughtItem.id),
           throwsA(isA<ShoppingListClosedException>()),
         );
+      },
+    );
+  });
+
+  group('watchPurchaseRecords', () {
+    Future<void> seedRates({
+      String valueDate = '2026-12-07',
+    }) async {
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-$valueDate',
+              kind: 'bcv',
+              value: Decimal.parse('220.00000000'),
+              valueDate: valueDate,
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-$valueDate',
+              kind: 'usdt',
+              value: Decimal.parse('300.00000000'),
+              valueDate: valueDate,
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+    }
+
+    test(
+      'streams purchase records with recordedOn date and item quantity, ignoring manual prices, unbought items, and deleted lists',
+      () async {
+        await seedRates(valueDate: '2026-12-07');
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        // Manual price entry must be ignored.
+        await db
+            .into(db.productPrices)
+            .insert(
+              ProductPricesCompanion.insert(
+                id: 'manual-price-1',
+                productId: milk.id,
+                price: Decimal.parse('1.80'),
+                currency: 'usd',
+                recordedOn: '2026-12-01',
+                source: 'manual',
+                bcvRateValue: Decimal.parse('220.00000000'),
+                bcvRateDate: '2026-12-01',
+                usdtRateValue: Decimal.parse('300.00000000'),
+                usdtRateDate: '2026-12-01',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final activeList = await repository.createList(name: 'Active');
+        final item1 = await repository.addItem(
+          listId: activeList.id,
+          productId: milk.id,
+          quantity: Decimal.parse('2.500'),
+        );
+        await repository.buyItem(itemId: item1.id);
+
+        final deletedList = await repository.createList(name: 'Deleted');
+        final itemDeleted = await repository.addItem(
+          listId: deletedList.id,
+          productId: milk.id,
+          quantity: Decimal.parse('99.000'),
+        );
+        now = DateTime.utc(2026, 12, 8, 12);
+        await seedRates(valueDate: '2026-12-08');
+        await repository.buyItem(itemId: itemDeleted.id);
+
+        final initial = await repository.watchPurchaseRecords().first;
+        expect(initial, [
+          PurchaseRecord(
+            productId: milk.id,
+            recordedOn: DateTime.utc(2026, 12, 7),
+            quantity: Decimal.parse('2.500'),
+          ),
+          PurchaseRecord(
+            productId: milk.id,
+            recordedOn: DateTime.utc(2026, 12, 8),
+            quantity: Decimal.parse('99.000'),
+          ),
+        ]);
+
+        // Soft-deleting deletedList removes its purchases from the stream.
+        await (db.update(db.shoppingLists)
+              ..where((t) => t.id.equals(deletedList.id)))
+            .write(ShoppingListsCompanion(deletedAt: Value(now)));
+
+        final afterDelete = await repository.watchPurchaseRecords().first;
+        expect(afterDelete, [
+          PurchaseRecord(
+            productId: milk.id,
+            recordedOn: DateTime.utc(2026, 12, 7),
+            quantity: Decimal.parse('2.500'),
+          ),
+        ]);
+
+        // Unbuying item1 removes its purchase from the stream.
+        await repository.unbuyItem(itemId: item1.id);
+        final afterUnbuy = await repository.watchPurchaseRecords().first;
+        expect(afterUnbuy, isEmpty);
       },
     );
   });

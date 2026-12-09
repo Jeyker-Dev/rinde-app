@@ -4,6 +4,7 @@ import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/product_price.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:decimal/decimal.dart';
 
@@ -76,6 +77,18 @@ ShoppingListItem shoppingListItemFromRow(ShoppingListItemRow row) {
     boughtAt: row.boughtAt?.toUtc(),
     createdAt: row.createdAt.toUtc(),
     updatedAt: row.updatedAt.toUtc(),
+  );
+}
+
+/// Maps a joined [ProductPriceRow] and [ShoppingListItemRow] to a domain [PurchaseRecord].
+PurchaseRecord purchaseRecordFromRows(
+  ProductPriceRow priceRow,
+  ShoppingListItemRow itemRow,
+) {
+  return PurchaseRecord(
+    productId: priceRow.productId,
+    recordedOn: parseCalendarDate(priceRow.recordedOn),
+    quantity: itemRow.quantity,
   );
 }
 

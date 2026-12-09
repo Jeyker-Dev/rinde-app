@@ -8,6 +8,7 @@ import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_screen.dart';
@@ -63,6 +64,11 @@ class _FakeShoppingRepository implements ShoppingRepository {
 
   @override
   Stream<List<Product>> watchActiveProducts() async* {
+    yield const [];
+  }
+
+  @override
+  Stream<List<PurchaseRecord>> watchPurchaseRecords() async* {
     yield const [];
   }
 

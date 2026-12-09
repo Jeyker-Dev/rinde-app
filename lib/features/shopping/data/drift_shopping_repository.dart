@@ -8,6 +8,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
@@ -89,6 +90,46 @@ class DriftShoppingRepository implements ShoppingRepository {
       ]);
 
     return query.watch().map((rows) => rows.map(productFromRow).toList());
+  }
+
+  @override
+  Stream<List<PurchaseRecord>> watchPurchaseRecords() {
+    final query =
+        _database.select(_database.productPrices).join([
+            innerJoin(
+              _database.shoppingListItems,
+              _database.shoppingListItems.id.equalsExp(
+                _database.productPrices.listItemId,
+              ),
+            ),
+            innerJoin(
+              _database.shoppingLists,
+              _database.shoppingLists.id.equalsExp(
+                _database.shoppingListItems.listId,
+              ),
+            ),
+          ])
+          ..where(
+            _database.productPrices.source.equals(
+                  ProductPriceSource.purchase.wireValue,
+                ) &
+                _database.shoppingLists.deletedAt.isNull(),
+          )
+          ..orderBy([
+            OrderingTerm.asc(_database.productPrices.recordedOn),
+            OrderingTerm.asc(_database.productPrices.id),
+          ]);
+
+    return query.watch().map((rows) {
+      return rows
+          .map(
+            (row) => purchaseRecordFromRows(
+              row.readTable(_database.productPrices),
+              row.readTable(_database.shoppingListItems),
+            ),
+          )
+          .toList();
+    });
   }
 
   @override

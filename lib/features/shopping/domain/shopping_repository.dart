@@ -1,6 +1,7 @@
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:decimal/decimal.dart';
 
 /// Offline-first repository port for products, shopping lists, and list items.
@@ -16,6 +17,10 @@ abstract interface class ShoppingRepository {
 
   /// Watches non-archived catalog products ordered by name, then id.
   Stream<List<Product>> watchActiveProducts();
+
+  /// Watches purchase history records (`source = purchase`) belonging to
+  /// non-deleted shopping lists.
+  Stream<List<PurchaseRecord>> watchPurchaseRecords();
 
   /// Creates a catalog product locally and queues its sync upsert.
   Future<Product> createProduct({
