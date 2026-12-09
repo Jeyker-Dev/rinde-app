@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSyncApi implements SyncApi {
   final List<String> calls = [];
+  final List<Map<String, dynamic>?> bodies = [];
   final Map<String, SyncResponse> responses = {};
   Map<String, dynamic> changes = {
     'next_cursor': '2026-12-07T13:00:00Z',
@@ -25,18 +26,28 @@ class _FakeSyncApi implements SyncApi {
   @override
   Future<SyncResponse> put(String path, Map<String, dynamic> body) async {
     calls.add('PUT $path');
+    bodies.add(body);
     return responses['PUT $path'] ?? SyncResponse(200, body);
+  }
+
+  @override
+  Future<SyncResponse> post(String path, Map<String, dynamic> body) async {
+    calls.add('POST $path');
+    bodies.add(body);
+    return responses['POST $path'] ?? SyncResponse(200, body);
   }
 
   @override
   Future<SyncResponse> delete(String path) async {
     calls.add('DELETE $path');
+    bodies.add(null);
     return responses['DELETE $path'] ?? const SyncResponse(204, {});
   }
 
   @override
   Future<Map<String, dynamic>> changesSince(String? since) async {
     calls.add('GET /sync/changes');
+    bodies.add(null);
     return changes;
   }
 }
@@ -520,6 +531,167 @@ void main() {
           ),
         ),
       );
+    },
+  );
+
+  test(
+    'pushes queued buy action for a shopping item already removed locally using list_id from payload',
+    () async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final queue = SyncQueue(db, now: () => now);
+      await queue.enqueueAction(
+        entity: shoppingListItemSyncEntity,
+        id: 'item-removed',
+        action: 'buy',
+        payload: {'list_id': 'list-42', 'price': '1.40', 'currency': 'usd'},
+      );
+
+      final api = _FakeSyncApi()
+        ..responses['POST /shopping/lists/list-42/items/item-removed/buy'] =
+            const SyncResponse(200, {});
+      final engine = SyncEngine(
+        database: db,
+        api: api,
+        handlers: [productHandler, listHandler, itemHandler, priceHandler],
+        now: () => now,
+      );
+
+      final result = await engine.sync();
+
+      expect(result.offline, isFalse);
+      expect(result.pushed, 1);
+      expect(api.calls, [
+        'POST /shopping/lists/list-42/items/item-removed/buy',
+        'GET /sync/changes',
+      ]);
+      expect(api.bodies.first, {
+        'list_id': 'list-42',
+        'price': '1.40',
+        'currency': 'usd',
+      });
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+
+  test(
+    'pushes queued buy and unbuy actions for an existing shopping item and applies server row',
+    () async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final queue = SyncQueue(db, now: () => now);
+      final repository = DriftShoppingRepository(
+        database: db,
+        syncQueue: queue,
+        now: () => now,
+      );
+
+      final product = await repository.createProduct(
+        name: 'Rice',
+        unit: ProductUnit.kg,
+      );
+      final list = await repository.createList(name: 'Market');
+      final item = await repository.addItem(
+        listId: list.id,
+        productId: product.id,
+        quantity: Decimal.parse('1.000'),
+      );
+
+      await queue.enqueueAction(
+        entity: shoppingListItemSyncEntity,
+        id: item.id,
+        action: 'buy',
+        payload: {'price': '1.40', 'currency': 'usd'},
+      );
+      await queue.enqueueAction(
+        entity: shoppingListItemSyncEntity,
+        id: item.id,
+        action: 'unbuy',
+      );
+
+      final api = _FakeSyncApi()
+        ..responses['PUT /products/${product.id}'] = SyncResponse(201, {
+          'id': product.id,
+          'name': 'Rice',
+          'unit': 'kg',
+          'last_price': null,
+          'last_price_currency': null,
+          'archived_at': null,
+          'created_at': '2026-12-08T12:00:00Z',
+          'updated_at': '2026-12-08T12:00:00Z',
+        })
+        ..responses['PUT /shopping/lists/${list.id}'] = SyncResponse(201, {
+          'id': list.id,
+          'name': 'Market',
+          'status': 'open',
+          'closed_at': null,
+          'expense_id': null,
+          'deleted_at': null,
+          'created_at': '2026-12-08T12:00:00Z',
+          'updated_at': '2026-12-08T12:00:00Z',
+        })
+        ..responses['PUT /shopping/lists/${list.id}/items/${item.id}'] =
+            SyncResponse(201, {
+              'id': item.id,
+              'list_id': list.id,
+              'product_id': product.id,
+              'quantity': '1.000',
+              'status': 'pending',
+              'bought_price': null,
+              'bought_currency': null,
+              'bought_at': null,
+              'created_at': '2026-12-08T12:00:00Z',
+              'updated_at': '2026-12-08T12:00:00Z',
+            })
+        ..responses['POST /shopping/lists/${list.id}/items/${item.id}/buy'] =
+            SyncResponse(200, {
+              'id': item.id,
+              'list_id': list.id,
+              'product_id': product.id,
+              'quantity': '1.000',
+              'status': 'bought',
+              'bought_price': '1.40',
+              'bought_currency': 'usd',
+              'bought_at': '2026-12-08T12:05:00Z',
+              'created_at': '2026-12-08T12:00:00Z',
+              'updated_at': '2026-12-08T12:05:00Z',
+            })
+        ..responses['POST /shopping/lists/${list.id}/items/${item.id}/unbuy'] =
+            SyncResponse(200, {
+              'id': item.id,
+              'list_id': list.id,
+              'product_id': product.id,
+              'quantity': '1.000',
+              'status': 'pending',
+              'bought_price': null,
+              'bought_currency': null,
+              'bought_at': null,
+              'created_at': '2026-12-08T12:00:00Z',
+              'updated_at': '2026-12-08T12:06:00Z',
+            });
+
+      final engine = SyncEngine(
+        database: db,
+        api: api,
+        handlers: [productHandler, listHandler, itemHandler, priceHandler],
+        now: () => now,
+      );
+
+      final result = await engine.sync();
+
+      expect(result.offline, isFalse);
+      expect(result.pushed, 5);
+      expect(api.calls, [
+        'PUT /products/${product.id}',
+        'PUT /shopping/lists/${list.id}',
+        'PUT /shopping/lists/${list.id}/items/${item.id}',
+        'POST /shopping/lists/${list.id}/items/${item.id}/buy',
+        'POST /shopping/lists/${list.id}/items/${item.id}/unbuy',
+        'GET /sync/changes',
+      ]);
+      expect(api.bodies[3], {'price': '1.40', 'currency': 'usd'});
+      expect(api.bodies[4], isEmpty);
+      final stored = await db.select(db.shoppingListItems).getSingle();
+      expect(stored.status, 'pending');
+      expect(stored.boughtPrice, isNull);
     },
   );
 }

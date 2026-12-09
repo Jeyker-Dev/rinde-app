@@ -14,6 +14,35 @@ class SyncQueue {
   final AppDatabase _database;
   final DateTime Function() _now;
 
+  /// Operation value stored for PUT upserts.
+  static const upsertOperation = 'upsert';
+
+  /// Operation value stored for DELETE requests.
+  static const deleteOperation = 'delete';
+
+  /// Prefix stored in `operation` for POST action rows (`action:<name>`).
+  static const actionOperationPrefix = 'action:';
+
+  /// Returns the outbox `operation` value for a POST [action] segment.
+  static String operationForAction(String action) {
+    final trimmed = action.trim();
+    if (trimmed.isEmpty || trimmed != action || trimmed.contains('/')) {
+      throw ArgumentError.value(
+        action,
+        'action',
+        'Action name must be a non-empty single path segment.',
+      );
+    }
+    return '$actionOperationPrefix$action';
+  }
+
+  /// Extracts the action name when [operation] is an encoded action, or `null`.
+  static String? actionFromOperation(String operation) {
+    if (!operation.startsWith(actionOperationPrefix)) return null;
+    final action = operation.substring(actionOperationPrefix.length);
+    return action.isEmpty ? null : action;
+  }
+
   /// Queues a PUT of [payload]. A queued PUT for the same item is replaced, so
   /// only the latest version is sent and its place in the order is kept.
   Future<void> enqueueUpsert({
@@ -27,7 +56,7 @@ class SyncQueue {
               (t) =>
                   t.entity.equals(entity) &
                   t.entityId.equals(id) &
-                  t.operation.equals(_upsert),
+                  t.operation.equals(upsertOperation),
             ))
             .write(
               SyncOutboxCompanion(
@@ -38,7 +67,7 @@ class SyncQueue {
               ),
             );
     if (replaced > 0) return;
-    await _insert(entity, id, _upsert, encoded);
+    await _insert(entity, id, upsertOperation, encoded);
   }
 
   /// Queues a DELETE, storing `'{}'` when [payload] is omitted.
@@ -49,7 +78,21 @@ class SyncQueue {
   }) => _insert(
     entity,
     id,
-    _delete,
+    deleteOperation,
+    payload == null ? '{}' : jsonEncode(payload),
+  );
+
+  /// Queues a POST action (`<resourcePath>/<action>`) with [payload], storing
+  /// `'{}'` when [payload] is omitted. Actions stay in strict `seq` order.
+  Future<void> enqueueAction({
+    required String entity,
+    required String id,
+    required String action,
+    Map<String, dynamic>? payload,
+  }) => _insert(
+    entity,
+    id,
+    operationForAction(action),
     payload == null ? '{}' : jsonEncode(payload),
   );
 
@@ -72,6 +115,3 @@ class SyncQueue {
         );
   }
 }
-
-const _upsert = 'upsert';
-const _delete = 'delete';

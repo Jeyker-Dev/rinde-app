@@ -143,6 +143,10 @@ class _NoopSyncApi implements SyncApi {
   @override
   Future<SyncResponse> put(String path, Map<String, dynamic> body) async =>
       SyncResponse(200, body);
+
+  @override
+  Future<SyncResponse> post(String path, Map<String, dynamic> body) async =>
+      SyncResponse(200, body);
 }
 
 void main() {

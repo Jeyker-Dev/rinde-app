@@ -9,10 +9,10 @@ class SyncOutbox extends Table {
   TextColumn get entity => text()();
   TextColumn get entityId => text()();
 
-  /// `upsert` (PUT) or `delete` (DELETE).
+  /// `upsert` (PUT), `delete` (DELETE), or `action:<name>` (POST).
   TextColumn get operation => text()();
 
-  /// JSON request body for `upsert`; `{}` for `delete`.
+  /// JSON request body for `upsert` and actions; `{}` or path context for `delete`.
   TextColumn get payload => text()();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
 

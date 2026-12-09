@@ -24,6 +24,10 @@ class _FakeSyncApi implements SyncApi {
       responses['PUT $path'] ?? SyncResponse(200, body);
 
   @override
+  Future<SyncResponse> post(String path, Map<String, dynamic> body) async =>
+      responses['POST $path'] ?? SyncResponse(200, body);
+
+  @override
   Future<SyncResponse> delete(String path) async =>
       responses['DELETE $path'] ?? const SyncResponse(204, {});
 

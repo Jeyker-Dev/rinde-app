@@ -27,6 +27,9 @@ abstract interface class SyncApi {
   /// network failures and 5xx throw [SyncNetworkException].
   Future<SyncResponse> put(String path, Map<String, dynamic> body);
 
+  /// `POST path` with a JSON body, with the same error contract as [put].
+  Future<SyncResponse> post(String path, Map<String, dynamic> body);
+
   /// `DELETE path`, with the same error contract as [put].
   Future<SyncResponse> delete(String path);
 
@@ -45,6 +48,10 @@ class DioSyncApi implements SyncApi {
       _send(() => _dio.put<Object?>(path, data: body));
 
   @override
+  Future<SyncResponse> post(String path, Map<String, dynamic> body) =>
+      _send(() => _dio.post<Object?>(path, data: body));
+
+  @override
   Future<SyncResponse> delete(String path) =>
       _send(() => _dio.delete<Object?>(path));
 
@@ -57,12 +64,16 @@ class DioSyncApi implements SyncApi {
       ),
     );
     if (!response.isSuccess) {
-      throw SyncNetworkException('Unexpected ${response.statusCode} from /sync/changes');
+      throw SyncNetworkException(
+        'Unexpected ${response.statusCode} from /sync/changes',
+      );
     }
     return response.body;
   }
 
-  Future<SyncResponse> _send(Future<Response<Object?>> Function() request) async {
+  Future<SyncResponse> _send(
+    Future<Response<Object?>> Function() request,
+  ) async {
     try {
       final response = await request();
       return SyncResponse(response.statusCode ?? 200, _asMap(response.data));

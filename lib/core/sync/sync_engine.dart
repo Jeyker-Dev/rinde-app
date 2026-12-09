@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/sync/sync_api.dart';
 import 'package:ahorra_app/core/sync/sync_entity_handler.dart';
+import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:drift/drift.dart';
 
 /// What one sync run did.
@@ -35,6 +36,8 @@ class SyncRunResult {
 ///   the run continues. The API answers with a free-text `detail`, so the
 ///   engine does not try to tell a missing rate from other conflicts.
 /// - DELETE answered with 404 means the server never had the item: done.
+/// - Actions (`POST <resourcePath>/<action>`) follow the same success, retry,
+///   and error rules as PUT.
 ///
 /// Pull rules:
 /// - Rows are applied per handler, in the order the handlers are given
@@ -125,7 +128,7 @@ class SyncEngine {
   /// Returns true when the write is done, false when it was blocked.
   Future<bool> _push(SyncOutboxRow row) async {
     final handler = _handlerFor(row.entity);
-    final isDelete = row.operation == 'delete';
+    final isDelete = row.operation == SyncQueue.deleteOperation;
     final decodedPayload = jsonDecode(row.payload) as Map<String, dynamic>;
     final path = handler is OutboxPathSyncEntityHandler
         ? await handler.resolveResourcePath(row.entityId, decodedPayload)
@@ -133,9 +136,7 @@ class SyncEngine {
 
     final SyncResponse response;
     try {
-      response = isDelete
-          ? await _api.delete(path)
-          : await _api.put(path, decodedPayload);
+      response = await _send(row, path, decodedPayload);
     } on SyncNetworkException {
       await _markAttempt(row);
       rethrow;
@@ -153,6 +154,22 @@ class SyncEngine {
 
     await _block(row, response);
     return false;
+  }
+
+  Future<SyncResponse> _send(
+    SyncOutboxRow row,
+    String resourcePath,
+    Map<String, dynamic> payload,
+  ) {
+    final action = SyncQueue.actionFromOperation(row.operation);
+    if (action != null) {
+      return _api.post('$resourcePath/$action', payload);
+    }
+    return switch (row.operation) {
+      SyncQueue.upsertOperation => _api.put(resourcePath, payload),
+      SyncQueue.deleteOperation => _api.delete(resourcePath),
+      _ => throw StateError('Unsupported sync operation: ${row.operation}'),
+    };
   }
 
   Future<void> _pull() async {

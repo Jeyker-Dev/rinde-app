@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 class FakeSyncApi implements SyncApi {
   final Map<String, Object> script = {};
   final List<String> calls = [];
+  final List<(String, Map<String, dynamic>?)> requests = [];
   Map<String, dynamic> changes = _emptyChanges('2026-11-28T12:00:00Z');
   final List<String?> sinceCalls = [];
 
@@ -22,17 +23,23 @@ class FakeSyncApi implements SyncApi {
       _answer('PUT $path', body);
 
   @override
+  Future<SyncResponse> post(String path, Map<String, dynamic> body) =>
+      _answer('POST $path', body);
+
+  @override
   Future<SyncResponse> delete(String path) => _answer('DELETE $path', null);
 
   @override
   Future<Map<String, dynamic>> changesSince(String? since) async {
     calls.add('GET /sync/changes');
+    requests.add(('GET /sync/changes', null));
     sinceCalls.add(since);
     return changes;
   }
 
   Future<SyncResponse> _answer(String key, Map<String, dynamic>? body) async {
     calls.add(key);
+    requests.add((key, body));
     final answer = script[key] ?? SyncResponse(200, body ?? const {});
     if (answer is Exception) throw answer;
     return answer as SyncResponse;
@@ -356,6 +363,132 @@ void main() {
 
         expect(blockingApi.totalPullCalls, 2);
         expect(blockingApi.maxConcurrentCalls, 1);
+      },
+    );
+
+    test(
+      'queued buy action sends POST .../buy with payload body and clears outbox',
+      () async {
+        final itemHandler = _NestedRecordingHandler(
+          'shopping_list_item',
+          'shopping_list_items',
+        );
+        final nestedEngine = SyncEngine(
+          database: db,
+          api: api,
+          handlers: [categories, expenses, itemHandler],
+          now: () => now,
+        );
+        await queue.enqueueAction(
+          entity: 'shopping_list_item',
+          id: 'item-1',
+          action: 'buy',
+          payload: {'list_id': 'list-7', 'price': '1.40', 'currency': 'usd'},
+        );
+        api.script['POST /shopping/lists/list-7/items/item-1/buy'] =
+            const SyncResponse(200, {});
+
+        final result = await nestedEngine.sync();
+
+        expect(result.pushed, 1);
+        expect(result.offline, isFalse);
+        expect(
+          api.requests.first.$1,
+          'POST /shopping/lists/list-7/items/item-1/buy',
+        );
+        expect(api.requests.first.$2, {
+          'list_id': 'list-7',
+          'price': '1.40',
+          'currency': 'usd',
+        });
+        expect(await outbox(), isEmpty);
+      },
+    );
+
+    test(
+      'queued unbuy action sends POST .../unbuy with an empty body',
+      () async {
+        final itemHandler = RecordingHandler(
+          'shopping_list_item',
+          'shopping_list_items',
+          '/shopping/lists/list-7/items',
+        );
+        final actionEngine = SyncEngine(
+          database: db,
+          api: api,
+          handlers: [categories, expenses, itemHandler],
+          now: () => now,
+        );
+        await queue.enqueueAction(
+          entity: 'shopping_list_item',
+          id: 'item-1',
+          action: 'unbuy',
+        );
+        api.script['POST /shopping/lists/list-7/items/item-1/unbuy'] =
+            const SyncResponse(200, {'id': 'item-1', 'status': 'pending'});
+
+        final result = await actionEngine.sync();
+
+        expect(result.pushed, 1);
+        expect(
+          api.requests.first.$1,
+          'POST /shopping/lists/list-7/items/item-1/unbuy',
+        );
+        expect(api.requests.first.$2, isEmpty);
+        expect(itemHandler.applied.single, {
+          'id': 'item-1',
+          'status': 'pending',
+        });
+        expect(await outbox(), isEmpty);
+      },
+    );
+
+    test(
+      'action 4xx including 404 blocks for one hour using PUT retry rules while PUT and DELETE stay unchanged',
+      () async {
+        final itemHandler = RecordingHandler(
+          'shopping_list_item',
+          'shopping_list_items',
+          '/shopping/lists/list-7/items',
+        );
+        final actionEngine = SyncEngine(
+          database: db,
+          api: api,
+          handlers: [categories, expenses, itemHandler],
+          now: () => now,
+        );
+        await queue.enqueueAction(
+          entity: 'shopping_list_item',
+          id: 'item-1',
+          action: 'buy',
+          payload: {'price': '1.40', 'currency': 'usd'},
+        );
+        await queue.enqueueUpsert(
+          entity: 'expense',
+          id: 'e1',
+          payload: {'amount': '5.00'},
+        );
+        await queue.enqueueDelete(entity: 'expense', id: 'e2');
+        api.script['POST /shopping/lists/list-7/items/item-1/buy'] =
+            const SyncResponse(404, {'detail': 'Item not found'});
+
+        final result = await actionEngine.sync();
+
+        expect(result.blocked, 1);
+        expect(result.pushed, 2);
+        expect(api.calls.take(3), [
+          'POST /shopping/lists/list-7/items/item-1/buy',
+          'PUT /expenses/e1',
+          'DELETE /expenses/e2',
+        ]);
+        final rows = await outbox();
+        expect(rows, hasLength(1));
+        expect(rows.single.entityId, 'item-1');
+        expect(rows.single.lastError, '404: Item not found');
+        expect(
+          rows.single.nextAttemptAt!.toUtc(),
+          now.add(const Duration(hours: 1)),
+        );
       },
     );
   });
