@@ -24,10 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 class _StubShoppingRepository implements ShoppingRepository {
-  _StubShoppingRepository({
-    this.defer = false,
-    this.error,
-  });
+  _StubShoppingRepository({this.defer = false, this.error});
 
   final bool defer;
   final Object? error;
@@ -320,8 +317,111 @@ void main() {
       },
     );
 
+    testWidgets('total shows — (not 0) when no rate exists', (tester) async {
+      var now = DateTime.utc(2026, 12, 1, 12);
+      final db = AppDatabase(NativeDatabase.memory());
+      final queue = SyncQueue(db, now: () => now);
+      final repository = DriftShoppingRepository(
+        database: db,
+        syncQueue: queue,
+        now: () => now,
+      );
+      addTearDown(db.close);
+
+      Future<void> seedRates(String dateIso) async {
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'bcv-$dateIso',
+                kind: 'bcv',
+                value: Decimal.parse('220.00000000'),
+                valueDate: dateIso,
+                origin: 'bcv_html',
+                status: 'confirmed',
+                fetchedAt: now,
+              ),
+            );
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'usdt-$dateIso',
+                kind: 'usdt',
+                value: Decimal.parse('300.00000000'),
+                valueDate: dateIso,
+                origin: 'binance_p2p',
+                status: 'confirmed',
+                fetchedAt: now,
+              ),
+            );
+      }
+
+      final bread = await repository.createProduct(
+        name: 'Bread',
+        unit: ProductUnit.unit,
+        lastPrice: Decimal.parse('150.00'),
+        lastPriceCurrency: ShoppingCurrency.ves,
+      );
+
+      final list1 = await repository.createList(name: 'Week 1');
+      final list2 = await repository.createList(name: 'Week 2');
+
+      await seedRates('2026-12-01');
+      final b1 = await repository.addItem(
+        listId: list1.id,
+        productId: bread.id,
+        quantity: Decimal.parse('2.000'),
+      );
+      await repository.buyItem(itemId: b1.id);
+
+      now = DateTime.utc(2026, 12, 8, 12);
+      await seedRates('2026-12-08');
+      final b2 = await repository.addItem(
+        listId: list2.id,
+        productId: bread.id,
+        quantity: Decimal.parse('2.000'),
+      );
+      await repository.buyItem(itemId: b2.id);
+
+      const missingRates = ShoppingRatesSnapshot(
+        bcvValue: null,
+        usdtValue: null,
+        ageText: 'No data',
+        isStale: false,
+      );
+
+      try {
+        await tester.pumpWidget(
+          _buildScreen(
+            repository: repository,
+            todayCaracas: DateTime.utc(2026, 12, 8),
+            rates: missingRates,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(StaleRateBanner), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(ShoppingRecommendationsScreen.sellUsdtCardKey),
+            matching: find.text('—'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(RegExp(r'(^|[\s\u00A0])0,00([\s\u00A0]|$)')),
+          findsNothing,
+        );
+        expect(find.textContaining('Sell '), findsNothing);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    });
+
     testWidgets(
-      'total shows — (not 0) when no rate exists',
+      'stale rates from yesterday shows outdated RateChip, StaleRateBanner, rate date, and still computes Bs and USDT totals',
       (tester) async {
         var now = DateTime.utc(2026, 12, 1, 12);
         final db = AppDatabase(NativeDatabase.memory());
@@ -380,8 +480,8 @@ void main() {
         );
         await repository.buyItem(itemId: b1.id);
 
-        now = DateTime.utc(2026, 12, 8, 12);
-        await seedRates('2026-12-08');
+        now = DateTime.utc(2026, 12, 7, 12);
+        await seedRates('2026-12-07');
         final b2 = await repository.addItem(
           listId: list2.id,
           productId: bread.id,
@@ -389,11 +489,13 @@ void main() {
         );
         await repository.buyItem(itemId: b2.id);
 
-        const missingRates = ShoppingRatesSnapshot(
-          bcvValue: null,
-          usdtValue: null,
-          ageText: 'No data',
-          isStale: false,
+        final staleRates = ShoppingRatesSnapshot(
+          bcvValue: Decimal.parse('220.00'),
+          usdtValue: Decimal.parse('300.00'),
+          bcvValueDate: DateTime.utc(2026, 12, 7),
+          usdtValueDate: DateTime.utc(2026, 12, 7),
+          ageText: '14 h ago',
+          isStale: true,
         );
 
         try {
@@ -401,24 +503,26 @@ void main() {
             _buildScreen(
               repository: repository,
               todayCaracas: DateTime.utc(2026, 12, 8),
-              rates: missingRates,
+              rates: staleRates,
             ),
           );
           await tester.pumpAndSettle();
 
           expect(find.byType(StaleRateBanner), findsOneWidget);
+          expect(find.text('Outdated rate · last: 14 h ago'), findsOneWidget);
           expect(
-            find.descendant(
-              of: find.byKey(ShoppingRecommendationsScreen.sellUsdtCardKey),
-              matching: find.text('—'),
+            find.byWidgetPredicate((w) => w is RateChip && w.isStale),
+            findsOneWidget,
+          );
+          // 2 * 150.00 = 300.00 VES -> $1.36 at 220, 1.00 USDT at 300.
+          expect(find.text('Bs\u00A0300,00'), findsOneWidget);
+          expect(find.text('Sell\u00A01,00\u00A0USDT'), findsOneWidget);
+          expect(
+            find.text(
+              'Rates used: BCV 220,00 · USDT/Bs 300,00 · rate from 07/12 · paid in Bs at BCV rate',
             ),
             findsOneWidget,
           );
-          expect(
-            find.textContaining(RegExp(r'(^|[\s\u00A0])0,00([\s\u00A0]|$)')),
-            findsNothing,
-          );
-          expect(find.textContaining('Sell '), findsNothing);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(milliseconds: 10));
@@ -459,96 +563,95 @@ void main() {
       },
     );
 
-    testWidgets(
-      'renders without overflow at 360 dp width and 2.0 text scale',
-      (tester) async {
-        tester.view.physicalSize = const Size(360, 800);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+    testWidgets('renders without overflow at 360 dp width and 2.0 text scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-        var now = DateTime.utc(2026, 12, 1, 12);
-        final db = AppDatabase(NativeDatabase.memory());
-        final queue = SyncQueue(db, now: () => now);
-        final repository = DriftShoppingRepository(
-          database: db,
-          syncQueue: queue,
-          now: () => now,
+      var now = DateTime.utc(2026, 12, 1, 12);
+      final db = AppDatabase(NativeDatabase.memory());
+      final queue = SyncQueue(db, now: () => now);
+      final repository = DriftShoppingRepository(
+        database: db,
+        syncQueue: queue,
+        now: () => now,
+      );
+      addTearDown(db.close);
+
+      Future<void> seedRates(String dateIso) async {
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'bcv-$dateIso',
+                kind: 'bcv',
+                value: Decimal.parse('220.00000000'),
+                valueDate: dateIso,
+                origin: 'bcv_html',
+                status: 'confirmed',
+                fetchedAt: now,
+              ),
+            );
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'usdt-$dateIso',
+                kind: 'usdt',
+                value: Decimal.parse('300.00000000'),
+                valueDate: dateIso,
+                origin: 'binance_p2p',
+                status: 'confirmed',
+                fetchedAt: now,
+              ),
+            );
+      }
+
+      final prod = await repository.createProduct(
+        name: 'Extra Virgin Olive Oil Bottle 1L',
+        unit: ProductUnit.l,
+        lastPrice: Decimal.parse('12.50'),
+        lastPriceCurrency: ShoppingCurrency.usd,
+      );
+      final list1 = await repository.createList(name: 'W1');
+      final list2 = await repository.createList(name: 'W2');
+
+      await seedRates('2026-12-01');
+      final i1 = await repository.addItem(
+        listId: list1.id,
+        productId: prod.id,
+        quantity: Decimal.parse('1.500'),
+      );
+      await repository.buyItem(itemId: i1.id);
+
+      now = DateTime.utc(2026, 12, 8, 12);
+      await seedRates('2026-12-08');
+      final i2 = await repository.addItem(
+        listId: list2.id,
+        productId: prod.id,
+        quantity: Decimal.parse('2.000'),
+      );
+      await repository.buyItem(itemId: i2.id);
+
+      try {
+        await tester.pumpWidget(
+          _buildScreen(
+            repository: repository,
+            todayCaracas: DateTime.utc(2026, 12, 8),
+            rates: _usableRates,
+            textScale: 2.0,
+          ),
         );
-        addTearDown(db.close);
+        await tester.pumpAndSettle();
 
-        Future<void> seedRates(String dateIso) async {
-          await db
-              .into(db.exchangeRates)
-              .insert(
-                ExchangeRatesCompanion.insert(
-                  id: 'bcv-$dateIso',
-                  kind: 'bcv',
-                  value: Decimal.parse('220.00000000'),
-                  valueDate: dateIso,
-                  origin: 'bcv_html',
-                  status: 'confirmed',
-                  fetchedAt: now,
-                ),
-              );
-          await db
-              .into(db.exchangeRates)
-              .insert(
-                ExchangeRatesCompanion.insert(
-                  id: 'usdt-$dateIso',
-                  kind: 'usdt',
-                  value: Decimal.parse('300.00000000'),
-                  valueDate: dateIso,
-                  origin: 'binance_p2p',
-                  status: 'confirmed',
-                  fetchedAt: now,
-                ),
-              );
-        }
-
-        final prod = await repository.createProduct(
-          name: 'Extra Virgin Olive Oil Bottle 1L',
-          unit: ProductUnit.l,
-          lastPrice: Decimal.parse('12.50'),
-          lastPriceCurrency: ShoppingCurrency.usd,
-        );
-        final list1 = await repository.createList(name: 'W1');
-        final list2 = await repository.createList(name: 'W2');
-
-        await seedRates('2026-12-01');
-        final i1 = await repository.addItem(
-          listId: list1.id,
-          productId: prod.id,
-          quantity: Decimal.parse('1.500'),
-        );
-        await repository.buyItem(itemId: i1.id);
-
-        now = DateTime.utc(2026, 12, 8, 12);
-        await seedRates('2026-12-08');
-        final i2 = await repository.addItem(
-          listId: list2.id,
-          productId: prod.id,
-          quantity: Decimal.parse('2.000'),
-        );
-        await repository.buyItem(itemId: i2.id);
-
-        try {
-          await tester.pumpWidget(
-            _buildScreen(
-              repository: repository,
-              todayCaracas: DateTime.utc(2026, 12, 8),
-              rates: _usableRates,
-              textScale: 2.0,
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          expect(tester.takeException(), isNull);
-          expect(find.text('Extra Virgin Olive Oil Bottle 1L'), findsOneWidget);
-        } finally {
-          await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pump(const Duration(milliseconds: 10));
-        }
-      },
-    );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Extra Virgin Olive Oil Bottle 1L'), findsOneWidget);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    });
   });
 }

@@ -767,6 +767,122 @@ void main() {
     );
 
     test(
+      'buy with rates stored only for yesterday (or earlier value_date <= today) succeeds and stores each rate real value_date',
+      () async {
+        // BCV is from 2 days ago, USDT is from yesterday; today is 2026-12-07.
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'bcv-2026-12-05',
+                kind: 'bcv',
+                value: Decimal.parse('215.00000000'),
+                valueDate: '2026-12-05',
+                origin: 'bcv_html',
+                status: 'confirmed',
+                fetchedAt: now.subtract(const Duration(days: 2)),
+              ),
+            );
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'usdt-2026-12-06',
+                kind: 'usdt',
+                value: Decimal.parse('295.00000000'),
+                valueDate: '2026-12-06',
+                origin: 'binance_p2p',
+                status: 'confirmed',
+                fetchedAt: now.subtract(const Duration(days: 1)),
+              ),
+            );
+
+        final product = await repository.createProduct(
+          name: 'Coffee',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        final bought = await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('5.00'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        expect(bought.status, ShoppingItemStatus.bought);
+
+        final prices = await db.select(db.productPrices).get();
+        expect(prices, hasLength(1));
+        expect(prices.single.recordedOn, '2026-12-07');
+        expect(prices.single.bcvRateValue, Decimal.parse('215.00000000'));
+        expect(prices.single.bcvRateDate, '2026-12-05');
+        expect(prices.single.usdtRateValue, Decimal.parse('295.00000000'));
+        expect(prices.single.usdtRateDate, '2026-12-06');
+      },
+    );
+
+    test(
+      'buy with a non-positive stored rate is refused with ShoppingRatesUnavailableException and writes nothing',
+      () async {
+        await seedTodayRates(bcv: '0.00000000', usdt: '300.00000000');
+        final product = await repository.createProduct(
+          name: 'Salt',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await expectLater(
+          () => repository.buyItem(
+            itemId: item.id,
+            price: Decimal.parse('1.00'),
+            currency: ShoppingCurrency.usd,
+          ),
+          throwsA(isA<ShoppingRatesUnavailableException>()),
+        );
+
+        await (db.update(
+          db.exchangeRates,
+        )..where((t) => t.id.equals('bcv-2026-12-07'))).write(
+          ExchangeRatesCompanion(value: Value(Decimal.parse('220.00000000'))),
+        );
+        await (db.update(
+          db.exchangeRates,
+        )..where((t) => t.id.equals('usdt-2026-12-07'))).write(
+          ExchangeRatesCompanion(value: Value(Decimal.parse('-10.00000000'))),
+        );
+
+        await expectLater(
+          () => repository.buyItem(
+            itemId: item.id,
+            price: Decimal.parse('1.00'),
+            currency: ShoppingCurrency.usd,
+          ),
+          throwsA(isA<ShoppingRatesUnavailableException>()),
+        );
+
+        final storedItem = await (db.select(
+          db.shoppingListItems,
+        )..where((t) => t.id.equals(item.id))).getSingle();
+        expect(storedItem.status, 'pending');
+        expect(await db.select(db.productPrices).get(), isEmpty);
+        expect(
+          (await outbox()).where((r) => r.operation.startsWith('action:')),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
       'buying an already-bought item corrects the same purchase row and keeps original bought_at',
       () async {
         await seedTodayRates();
@@ -1354,9 +1470,7 @@ void main() {
   });
 
   group('watchPurchaseRecords', () {
-    Future<void> seedRates({
-      String valueDate = '2026-12-07',
-    }) async {
+    Future<void> seedRates({String valueDate = '2026-12-07'}) async {
       await db
           .into(db.exchangeRates)
           .insert(

@@ -279,6 +279,8 @@ final shoppingRatesProvider = Provider<ShoppingRatesSnapshot>((ref) {
   return ShoppingRatesSnapshot(
     bcvValue: current.bcv?.value,
     usdtValue: current.usdt?.value,
+    bcvValueDate: current.bcv?.valueDate,
+    usdtValueDate: current.usdt?.valueDate,
     ageText: oldestFetched == null
         ? 'No data'
         : formatRateAge(oldestFetched, now),

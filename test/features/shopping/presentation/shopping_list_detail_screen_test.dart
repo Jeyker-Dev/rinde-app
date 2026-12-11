@@ -7,6 +7,7 @@ import 'package:ahorra_app/core/ids/uuid_v5.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
 import 'package:ahorra_app/core/ui/money_triple.dart';
+import 'package:ahorra_app/core/ui/rate_chip.dart';
 import 'package:ahorra_app/core/ui/skeleton_box.dart';
 import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
 import 'package:ahorra_app/features/expenses/data/drift_expenses_repository.dart';
@@ -828,8 +829,36 @@ void main() {
     );
 
     testWidgets(
-      'stale rates shows StaleRateBanner, omits Bs and USDT values without zeros, and refuses buying with a clear message',
+      'stale rates shows StaleRateBanner and RateChip warning, still computes Bs and USDT totals, and allows buying',
       (tester) async {
+        // Seed yesterday's rates in Drift so repository.buyItem uses them.
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'bcv-yesterday',
+                kind: 'bcv',
+                value: Decimal.parse('220.00000000'),
+                valueDate: '2026-12-07',
+                origin: 'bcv_html',
+                status: 'confirmed',
+                fetchedAt: DateTime.utc(2026, 12, 7, 12),
+              ),
+            );
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'usdt-yesterday',
+                kind: 'usdt',
+                value: Decimal.parse('300.00000000'),
+                valueDate: '2026-12-07',
+                origin: 'binance_p2p',
+                status: 'confirmed',
+                fetchedAt: DateTime.utc(2026, 12, 7, 12),
+              ),
+            );
+
         final milk = await repository.createProduct(
           name: 'Milk',
           unit: ProductUnit.l,
@@ -846,6 +875,8 @@ void main() {
         final staleRates = ShoppingRatesSnapshot(
           bcvValue: Decimal.parse('220.00'),
           usdtValue: Decimal.parse('300.00'),
+          bcvValueDate: DateTime.utc(2026, 12, 7),
+          usdtValueDate: DateTime.utc(2026, 12, 7),
           ageText: '14 h ago',
           isStale: true,
         );
@@ -863,18 +894,17 @@ void main() {
           expect(find.byType(StaleRateBanner), findsOneWidget);
           expect(find.text('Outdated rate · last: 14 h ago'), findsOneWidget);
           expect(
-            find.textContaining(RegExp(r'(^|[\s\u00A0])Bs[\s\u00A0]\d')),
-            findsNothing,
+            find.byWidgetPredicate((w) => w is RateChip && w.isStale),
+            findsOneWidget,
           );
+          expect(find.textContaining('440,00'), findsWidgets);
+          expect(find.textContaining('1,47\u00A0USDT'), findsWidgets);
           expect(
-            find.textContaining(RegExp(r'(^|[\s\u00A0])0,00([\s\u00A0]|$)')),
-            findsNothing,
+            find.text(
+              'Rates used: BCV 220,00 · USDT/Bs 300,00 · rate from 07/12 · paid in Bs at BCV rate',
+            ),
+            findsOneWidget,
           );
-          expect(
-            find.textContaining(RegExp(r'\d,\d{2}[\s\u00A0]USDT')),
-            findsNothing,
-          );
-          expect(find.textContaining('Sell '), findsNothing);
 
           await tester.tap(
             find.byKey(ShoppingListDetailScreen.goToStoreButtonKey),
@@ -888,12 +918,28 @@ void main() {
 
           expect(
             find.text("Today's BCV and USDT rates are required before buying."),
+            findsNothing,
+          );
+          expect(find.text('Using rate from 07/12'), findsOneWidget);
+          expect(
+            find.byKey(ShoppingListDetailScreen.confirmPriceButtonKey(item.id)),
             findsOneWidget,
           );
+
+          await tester.tap(
+            find.byKey(ShoppingListDetailScreen.confirmPriceButtonKey(item.id)),
+          );
+          await tester.pumpAndSettle();
+
           final storedItem = await (db.select(
             db.shoppingListItems,
           )..where((t) => t.id.equals(item.id))).getSingle();
-          expect(storedItem.status, ShoppingItemStatus.pending.wireValue);
+          expect(storedItem.status, ShoppingItemStatus.bought.wireValue);
+          final storedPrice = await (db.select(
+            db.productPrices,
+          )..where((t) => t.listItemId.equals(item.id))).getSingle();
+          expect(storedPrice.bcvRateDate, '2026-12-07');
+          expect(storedPrice.usdtRateDate, '2026-12-07');
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(milliseconds: 10));

@@ -93,7 +93,7 @@ final class ProductPriceRequiredException extends BusinessRuleException {
     : super('Enter a unit price before marking this item as bought.');
 }
 
-/// Thrown when today's BCV or USDT rate is missing or stale at purchase time.
+/// Thrown when no valid BCV or USDT rate is stored at purchase time.
 final class ShoppingRatesUnavailableException extends BusinessRuleException {
   const ShoppingRatesUnavailableException()
     : super("Today's BCV and USDT rates are required before buying.");

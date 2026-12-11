@@ -140,7 +140,7 @@ class _CloseListSheetState extends ConsumerState<CloseListSheet> {
         .where((item) => item.status == ShoppingItemStatus.bought)
         .toList();
     final boughtCount = boughtItems.length;
-    final hasRates = !widget.rates.hasMissingRate;
+    final hasRates = widget.rates.hasUsableRates;
     final canSave =
         !state.isSaving &&
         state.categoryId != null &&
@@ -221,7 +221,7 @@ class _CloseTotalsSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.ahorraColors;
-    final hasRates = !rates.hasMissingRate;
+    final hasRates = rates.hasUsableRates;
 
     final totals = computeShoppingListTotals(
       items: boughtItems,

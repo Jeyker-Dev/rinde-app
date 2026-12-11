@@ -45,10 +45,10 @@ class ShoppingSummaryBar extends StatelessWidget {
     final Decimal? activeUsd = showUpdated
         ? totals.updated.totalUsd
         : totals.estimated.totalUsd;
-    final Decimal? activeVes = rates.isUsable
+    final Decimal? activeVes = rates.hasUsableRates
         ? (showUpdated ? totals.updated.totalVes : totals.estimated.totalVes)
         : null;
-    final Decimal? activeUsdt = rates.isUsable
+    final Decimal? activeUsdt = rates.hasUsableRates
         ? (showUpdated
               ? totals.updated.usdtToSell
               : totals.estimated.usdtToSell)

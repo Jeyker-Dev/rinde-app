@@ -261,8 +261,11 @@ void main() {
       final shoppingSnapshot = container.read(shoppingRatesProvider);
       expect(shoppingSnapshot.bcvValue, Decimal.parse('220.00'));
       expect(shoppingSnapshot.usdtValue, Decimal.parse('300.00'));
+      expect(shoppingSnapshot.bcvValueDate, DateTime.utc(2026, 12, 3));
+      expect(shoppingSnapshot.usdtValueDate, DateTime.utc(2026, 12, 3));
       expect(shoppingSnapshot.ageText, '14 h ago');
       expect(shoppingSnapshot.isStale, isTrue);
+      expect(shoppingSnapshot.hasUsableRates, isTrue);
     },
   );
 

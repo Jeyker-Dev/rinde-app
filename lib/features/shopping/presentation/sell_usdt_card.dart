@@ -4,6 +4,7 @@ import 'package:ahorra_app/core/ui/currency_tag.dart';
 import 'package:ahorra_app/core/ui/keep_together.dart';
 import 'package:ahorra_app/core/ui/money_triple.dart';
 import 'package:ahorra_app/core/ui/ticket_card.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
 import 'package:decimal/decimal.dart';
@@ -18,6 +19,7 @@ class SellUsdtCard extends StatelessWidget {
     required this.rates,
     required this.isBuyMode,
     required this.boughtCount,
+    this.todayCaracas,
     this.onOpenRates,
   });
 
@@ -25,6 +27,7 @@ class SellUsdtCard extends StatelessWidget {
   final ShoppingRatesSnapshot rates;
   final bool isBuyMode;
   final int boughtCount;
+  final DateTime? todayCaracas;
   final VoidCallback? onOpenRates;
 
   @override
@@ -49,8 +52,9 @@ class SellUsdtCard extends StatelessWidget {
     final footer = _SellUsdtFooter(
       totals: totals,
       rates: rates,
-      usdtToSell: rates.isUsable ? activeUsdt : null,
+      usdtToSell: rates.hasUsableRates ? activeUsdt : null,
       boughtCount: boughtCount,
+      todayCaracas: todayCaracas ?? caracasShoppingDate(DateTime.now()),
       onOpenRates: onOpenRates,
     );
 
@@ -85,8 +89,8 @@ class SellUsdtCard extends StatelessWidget {
       child: MoneyTriple(
         label: label,
         usdAmount: activeUsd,
-        bcvBs: rates.isUsable ? activeVes : null,
-        bcvRate: rates.isUsable ? totals.bcvRate : null,
+        bcvBs: rates.hasUsableRates ? activeVes : null,
+        bcvRate: rates.hasUsableRates ? totals.bcvRate : null,
         footer: footer,
       ),
     );
@@ -99,6 +103,7 @@ class _SellUsdtFooter extends StatelessWidget {
     required this.rates,
     required this.usdtToSell,
     required this.boughtCount,
+    required this.todayCaracas,
     required this.onOpenRates,
   });
 
@@ -106,12 +111,14 @@ class _SellUsdtFooter extends StatelessWidget {
   final ShoppingRatesSnapshot rates;
   final Decimal? usdtToSell;
   final int boughtCount;
+  final DateTime todayCaracas;
   final VoidCallback? onOpenRates;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.ahorraColors;
+    final rateDateNote = rates.olderRateDateNote(todayCaracas);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,10 +184,14 @@ class _SellUsdtFooter extends StatelessWidget {
           ),
           const SizedBox(height: 4),
         ],
-        if (rates.isUsable && totals.bcvRate != null && totals.usdtRate != null)
+        if (rates.hasUsableRates &&
+            totals.bcvRate != null &&
+            totals.usdtRate != null)
           Text(
             'Rates used: BCV ${formatVeDecimal(totals.bcvRate!)} · '
-            'USDT/Bs ${formatVeDecimal(totals.usdtRate!)} · paid in Bs at BCV rate',
+            'USDT/Bs ${formatVeDecimal(totals.usdtRate!)}'
+            '${rateDateNote != null ? ' · $rateDateNote' : ''} · '
+            'paid in Bs at BCV rate',
             style: theme.textTheme.labelMedium,
           )
         else

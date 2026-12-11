@@ -12,6 +12,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 const _unexpectedSaveListErrorMessage = 'Could not save list. Try again.';
 const _unexpectedAddProductErrorMessage = 'Could not add product. Try again.';
@@ -24,6 +25,8 @@ class ShoppingRatesSnapshot {
   const ShoppingRatesSnapshot({
     this.bcvValue,
     this.usdtValue,
+    this.bcvValueDate,
+    this.usdtValueDate,
     required this.ageText,
     required this.isStale,
     this.isOfflineFallback = false,
@@ -31,6 +34,8 @@ class ShoppingRatesSnapshot {
 
   final Decimal? bcvValue;
   final Decimal? usdtValue;
+  final DateTime? bcvValueDate;
+  final DateTime? usdtValueDate;
   final String ageText;
   final bool isStale;
   final bool isOfflineFallback;
@@ -41,7 +46,43 @@ class ShoppingRatesSnapshot {
       bcvValue! <= Decimal.zero ||
       usdtValue! <= Decimal.zero;
 
-  bool get isUsable => !hasMissingRate && !isStale;
+  /// Whether both BCV and USDT rates exist and are positive (staleness does not block).
+  bool get hasUsableRates => !hasMissingRate;
+
+  /// Whether the UI should show an outdated, missing, or offline rate warning.
+  bool get showsRateWarning => isOfflineFallback || isStale || hasMissingRate;
+
+  /// Returns an English date note (using `dd/MM`) when either active rate has
+  /// a `valueDate` strictly older than [todayCaracas], or `null` otherwise.
+  String? olderRateDateNote(DateTime todayCaracas) {
+    if (!hasUsableRates) return null;
+    final today = _calendarDay(todayCaracas);
+    final bcvOlder = _olderDate(bcvValueDate, today);
+    final usdtOlder = _olderDate(usdtValueDate, today);
+    if (bcvOlder == null && usdtOlder == null) return null;
+
+    final formatter = DateFormat('dd/MM', 'en_US');
+    if (bcvOlder != null && usdtOlder != null) {
+      if (bcvOlder == usdtOlder) {
+        return 'rate from ${formatter.format(bcvOlder)}';
+      }
+      return 'BCV rate from ${formatter.format(bcvOlder)} · '
+          'USDT rate from ${formatter.format(usdtOlder)}';
+    }
+    if (bcvOlder != null) {
+      return 'BCV rate from ${formatter.format(bcvOlder)}';
+    }
+    return 'USDT rate from ${formatter.format(usdtOlder!)}';
+  }
+
+  static DateTime? _olderDate(DateTime? valueDate, DateTime today) {
+    if (valueDate == null) return null;
+    final normalized = _calendarDay(valueDate);
+    return normalized.isBefore(today) ? normalized : null;
+  }
+
+  static DateTime _calendarDay(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day);
 }
 
 /// Watches non-deleted open shopping lists ordered newest first, then id.
@@ -126,76 +167,71 @@ const _recommendationsListId = 'recommendations';
 /// Combines purchase history, active catalog products, and today's rates into
 /// the due-soon recommendation list and its estimated totals.
 final shoppingRecommendationsProvider = Provider.autoDispose
-    .family<AsyncValue<ShoppingRecommendationsData>, ShoppingRecommendationsArgs>(
-      (ref, args) {
-        final purchasesAsync = ref.watch(
-          purchaseRecordsProvider(args.repository),
-        );
-        final productsAsync = ref.watch(
-          activeProductsProvider(args.repository),
-        );
-        final bridgedRates = ref.watch(shoppingRatesBridgeProvider);
-        final rates = args.rates ?? bridgedRates;
+    .family<
+      AsyncValue<ShoppingRecommendationsData>,
+      ShoppingRecommendationsArgs
+    >((ref, args) {
+      final purchasesAsync = ref.watch(
+        purchaseRecordsProvider(args.repository),
+      );
+      final productsAsync = ref.watch(activeProductsProvider(args.repository));
+      final bridgedRates = ref.watch(shoppingRatesBridgeProvider);
+      final rates = args.rates ?? bridgedRates;
 
-        if (purchasesAsync.hasError) {
-          return AsyncValue.error(
-            purchasesAsync.error!,
-            purchasesAsync.stackTrace ?? StackTrace.current,
-          );
-        }
-        if (productsAsync.hasError) {
-          return AsyncValue.error(
-            productsAsync.error!,
-            productsAsync.stackTrace ?? StackTrace.current,
-          );
-        }
-        if ((purchasesAsync.isLoading && !purchasesAsync.hasValue) ||
-            (productsAsync.isLoading && !productsAsync.hasValue)) {
-          return const AsyncValue.loading();
-        }
-
-        final purchases = purchasesAsync.value ?? const <PurchaseRecord>[];
-        final products = productsAsync.value ?? const <Product>[];
-        final productsById = {
-          for (final product in products) product.id: product,
-        };
-        final items = computeShoppingRecommendations(
-          purchases: purchases,
-          productsById: productsById,
-          today: args.today,
+      if (purchasesAsync.hasError) {
+        return AsyncValue.error(
+          purchasesAsync.error!,
+          purchasesAsync.stackTrace ?? StackTrace.current,
         );
-        final pendingItems = items
-            .map(
-              (rec) => ShoppingListItem(
-                id: rec.productId,
-                listId: _recommendationsListId,
-                productId: rec.productId,
-                quantity: rec.suggestedQuantity,
-                status: ShoppingItemStatus.pending,
-                createdAt: args.today,
-                updatedAt: args.today,
-              ),
-            )
-            .toList();
-
-        final effectiveBcv = rates.isUsable ? rates.bcvValue : null;
-        final effectiveUsdt = rates.isUsable ? rates.usdtValue : null;
-        final totals = computeShoppingListTotals(
-          items: pendingItems,
-          productsById: productsById,
-          bcvRate: effectiveBcv,
-          usdtRate: effectiveUsdt,
+      }
+      if (productsAsync.hasError) {
+        return AsyncValue.error(
+          productsAsync.error!,
+          productsAsync.stackTrace ?? StackTrace.current,
         );
+      }
+      if ((purchasesAsync.isLoading && !purchasesAsync.hasValue) ||
+          (productsAsync.isLoading && !productsAsync.hasValue)) {
+        return const AsyncValue.loading();
+      }
 
-        return AsyncValue.data(
-          ShoppingRecommendationsData(
-            items: items,
-            totals: totals,
-            rates: rates,
-          ),
-        );
-      },
-    );
+      final purchases = purchasesAsync.value ?? const <PurchaseRecord>[];
+      final products = productsAsync.value ?? const <Product>[];
+      final productsById = {
+        for (final product in products) product.id: product,
+      };
+      final items = computeShoppingRecommendations(
+        purchases: purchases,
+        productsById: productsById,
+        today: args.today,
+      );
+      final pendingItems = items
+          .map(
+            (rec) => ShoppingListItem(
+              id: rec.productId,
+              listId: _recommendationsListId,
+              productId: rec.productId,
+              quantity: rec.suggestedQuantity,
+              status: ShoppingItemStatus.pending,
+              createdAt: args.today,
+              updatedAt: args.today,
+            ),
+          )
+          .toList();
+
+      final effectiveBcv = rates.hasUsableRates ? rates.bcvValue : null;
+      final effectiveUsdt = rates.hasUsableRates ? rates.usdtValue : null;
+      final totals = computeShoppingListTotals(
+        items: pendingItems,
+        productsById: productsById,
+        bcvRate: effectiveBcv,
+        usdtRate: effectiveUsdt,
+      );
+
+      return AsyncValue.data(
+        ShoppingRecommendationsData(items: items, totals: totals, rates: rates),
+      );
+    });
 
 /// Watches active expense categories through [ShoppingExpenseGateway].
 final shoppingExpenseCategoriesProvider = StreamProvider.autoDispose

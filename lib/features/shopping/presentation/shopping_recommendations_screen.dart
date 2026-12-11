@@ -85,6 +85,7 @@ class ShoppingRecommendationsScreen extends ConsumerWidget {
         child: _buildBody(
           context: context,
           data: data,
+          todayCaracas: today,
           isInitialLoading: isInitialLoading,
           hasError: hasError,
         ),
@@ -95,6 +96,7 @@ class ShoppingRecommendationsScreen extends ConsumerWidget {
   Widget _buildBody({
     required BuildContext context,
     required ShoppingRecommendationsData? data,
+    required DateTime todayCaracas,
     required bool isInitialLoading,
     required bool hasError,
   }) {
@@ -123,8 +125,7 @@ class ShoppingRecommendationsScreen extends ConsumerWidget {
       );
     }
 
-    final showStaleBanner =
-        data.rates.isOfflineFallback || !data.rates.isUsable;
+    final showStaleBanner = data.rates.showsRateWarning;
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -147,7 +148,7 @@ class ShoppingRecommendationsScreen extends ConsumerWidget {
                 ? '—'
                 : formatVeDecimal(data.rates.usdtValue!),
             ageText: data.rates.ageText,
-            isStale: !data.rates.isUsable,
+            isStale: data.rates.isStale || data.rates.hasMissingRate,
             onTap: onOpenRates ?? _noopOpenRates,
           ),
         ),
@@ -188,6 +189,7 @@ class ShoppingRecommendationsScreen extends ConsumerWidget {
           rates: data.rates,
           isBuyMode: false,
           boughtCount: 0,
+          todayCaracas: todayCaracas,
           onOpenRates: onOpenRates,
         ),
       ],

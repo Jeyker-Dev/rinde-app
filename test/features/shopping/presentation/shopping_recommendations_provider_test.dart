@@ -206,4 +206,95 @@ void main() {
     expect(data.totals.estimated.totalVes, isNull);
     expect(data.totals.estimated.usdtToSell, isNull);
   });
+
+  test(
+    'computes non-null totals when rates are older than 12 h (stale) but positive',
+    () async {
+      final bread = await repository.createProduct(
+        name: 'Bread',
+        unit: ProductUnit.unit,
+        lastPrice: Decimal.parse('150.00'),
+        lastPriceCurrency: ShoppingCurrency.ves,
+      );
+      final list1 = await repository.createList(name: 'Week 1');
+      final list2 = await repository.createList(name: 'Week 2');
+
+      now = DateTime.utc(2026, 12, 1, 12);
+      await seedRates(valueDate: '2026-12-01');
+      final b1 = await repository.addItem(
+        listId: list1.id,
+        productId: bread.id,
+        quantity: Decimal.parse('2.000'),
+      );
+      await repository.buyItem(itemId: b1.id);
+
+      now = DateTime.utc(2026, 12, 8, 12);
+      await seedRates(valueDate: '2026-12-08');
+      final b2 = await repository.addItem(
+        listId: list2.id,
+        productId: bread.id,
+        quantity: Decimal.parse('2.000'),
+      );
+      await repository.buyItem(itemId: b2.id);
+
+      final container = ProviderContainer(
+        overrides: [
+          shoppingRatesBridgeProvider.overrideWithValue(
+            ShoppingRatesSnapshot(
+              bcvValue: Decimal.parse('100.00'),
+              usdtValue: Decimal.parse('120.00'),
+              bcvValueDate: DateTime.utc(2026, 12, 7),
+              usdtValueDate: DateTime.utc(2026, 12, 7),
+              ageText: '14 h ago',
+              isStale: true,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final args = ShoppingRecommendationsArgs(
+        repository: repository,
+        today: DateTime.utc(2026, 12, 8),
+      );
+      final sub = container.listen(
+        shoppingRecommendationsProvider(args),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final state = container.read(shoppingRecommendationsProvider(args));
+      expect(state.hasValue, isTrue);
+
+      final data = state.requireValue;
+      expect(data.items, hasLength(1));
+      expect(data.rates.hasMissingRate, isFalse);
+      expect(data.rates.hasUsableRates, isTrue);
+      expect(
+        data.rates.olderRateDateNote(DateTime.utc(2026, 12, 8)),
+        'rate from 07/12',
+      );
+      expect(data.rates.olderRateDateNote(DateTime.utc(2026, 12, 7)), isNull);
+      final mixedDatesSnapshot = ShoppingRatesSnapshot(
+        bcvValue: Decimal.parse('100.00'),
+        usdtValue: Decimal.parse('120.00'),
+        bcvValueDate: DateTime.utc(2026, 12, 6),
+        usdtValueDate: DateTime.utc(2026, 12, 7),
+        ageText: '14 h ago',
+        isStale: true,
+      );
+      expect(
+        mixedDatesSnapshot.olderRateDateNote(DateTime.utc(2026, 12, 8)),
+        'BCV rate from 06/12 · USDT rate from 07/12',
+      );
+      expect(
+        mixedDatesSnapshot.olderRateDateNote(DateTime.utc(2026, 12, 7)),
+        'BCV rate from 06/12',
+      );
+      expect(data.totals.estimated.totalVes, Decimal.parse('300.00'));
+      expect(data.totals.estimated.totalUsd, Decimal.parse('3.00'));
+      expect(data.totals.estimated.usdtToSell, Decimal.parse('2.50'));
+    },
+  );
 }

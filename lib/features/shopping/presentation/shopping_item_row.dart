@@ -57,6 +57,7 @@ class PendingShoppingItemRow extends StatelessWidget {
     required this.onDecrement,
     required this.onEditQuantity,
     required this.onRemove,
+    this.rateDateNote,
     this.readOnly = false,
   });
 
@@ -73,6 +74,7 @@ class PendingShoppingItemRow extends StatelessWidget {
   final VoidCallback? onDecrement;
   final VoidCallback onEditQuantity;
   final VoidCallback onRemove;
+  final String? rateDateNote;
   final bool readOnly;
 
   @override
@@ -191,6 +193,7 @@ class PendingShoppingItemRow extends StatelessWidget {
             oldPriceRef: lastPrice != null && lastCurrency != null
                 ? (price: lastPrice, currency: lastCurrency)
                 : null,
+            rateDateNote: rateDateNote,
             isSaving: isSavingPrice,
             onConfirm: onConfirmPrice,
             onCancel: onCancelPrice,
@@ -251,6 +254,7 @@ class BoughtShoppingItemRow extends StatelessWidget {
     required this.onStartCorrect,
     required this.onConfirmPrice,
     required this.onCancelPrice,
+    this.rateDateNote,
     this.readOnly = false,
   });
 
@@ -264,6 +268,7 @@ class BoughtShoppingItemRow extends StatelessWidget {
   final Future<String?> Function(Decimal price, ShoppingCurrency currency)
   onConfirmPrice;
   final VoidCallback onCancelPrice;
+  final String? rateDateNote;
   final bool readOnly;
 
   @override
@@ -391,6 +396,7 @@ class BoughtShoppingItemRow extends StatelessWidget {
                 (boughtPrice != null && boughtCurrency != null
                     ? (price: boughtPrice, currency: boughtCurrency)
                     : null),
+            rateDateNote: rateDateNote,
             isSaving: isSavingPrice,
             onConfirm: onConfirmPrice,
             onCancel: onCancelPrice,
@@ -467,6 +473,7 @@ class _InlineBuyPricePanel extends StatefulWidget {
     required this.initialPrice,
     required this.initialCurrency,
     required this.oldPriceRef,
+    this.rateDateNote,
     required this.isSaving,
     required this.onConfirm,
     required this.onCancel,
@@ -477,6 +484,7 @@ class _InlineBuyPricePanel extends StatefulWidget {
   final Decimal? initialPrice;
   final ShoppingCurrency initialCurrency;
   final ShoppingPriceRef? oldPriceRef;
+  final String? rateDateNote;
   final bool isSaving;
   final Future<String?> Function(Decimal price, ShoppingCurrency currency)
   onConfirm;
@@ -675,6 +683,15 @@ class _InlineBuyPricePanelState extends State<_InlineBuyPricePanel> {
                       ),
                 ),
               ],
+            ),
+          ],
+          if (widget.rateDateNote != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Using ${widget.rateDateNote}',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.warning,
+              ),
             ),
           ],
           const SizedBox(height: 10),

@@ -130,7 +130,7 @@ class _ShoppingListDetailScreenState
   }
 
   void _startBuyOrCorrect(ShoppingListItem item) {
-    if (!widget.rates.isUsable) {
+    if (!widget.rates.hasUsableRates) {
       _showErrorSnackBar(
         mapShoppingError(const ShoppingRatesUnavailableException()),
       );
@@ -147,7 +147,7 @@ class _ShoppingListDetailScreenState
     Decimal price,
     ShoppingCurrency currency,
   ) async {
-    if (!widget.rates.isUsable) {
+    if (!widget.rates.hasUsableRates) {
       return mapShoppingError(const ShoppingRatesUnavailableException());
     }
 
@@ -336,8 +336,12 @@ class _ShoppingListDetailScreenState
     final boughtItems = visibleItems
         .where((item) => item.status == ShoppingItemStatus.bought)
         .toList();
-    final effectiveBcv = widget.rates.isUsable ? widget.rates.bcvValue : null;
-    final effectiveUsdt = widget.rates.isUsable ? widget.rates.usdtValue : null;
+    final effectiveBcv = widget.rates.hasUsableRates
+        ? widget.rates.bcvValue
+        : null;
+    final effectiveUsdt = widget.rates.hasUsableRates
+        ? widget.rates.usdtValue
+        : null;
     final totals = computeShoppingListTotals(
       items: visibleItems,
       productsById: productsById,
@@ -438,8 +442,10 @@ class _ShoppingListDetailScreenState
         .where((item) => item.status == ShoppingItemStatus.bought)
         .toList();
 
-    final showStaleBanner =
-        widget.rates.isOfflineFallback || !widget.rates.isUsable;
+    final showStaleBanner = widget.rates.showsRateWarning;
+    final todayCaracas =
+        widget.todayCaracas ?? caracasShoppingDate(DateTime.now());
+    final rateDateNote = widget.rates.olderRateDateNote(todayCaracas);
     final headerCountText = (isClosed || _isBuyMode || boughtItems.isNotEmpty)
         ? '${boughtItems.length} of ${visibleItems.length} bought'
         : formatItemCount(pendingItems.length);
@@ -458,7 +464,7 @@ class _ShoppingListDetailScreenState
                 ? '—'
                 : formatVeDecimal(widget.rates.usdtValue!),
             ageText: widget.rates.ageText,
-            isStale: !widget.rates.isUsable,
+            isStale: widget.rates.isStale || widget.rates.hasMissingRate,
             onTap: widget.onOpenRates ?? _noopOpenRates,
           ),
         ),
@@ -510,6 +516,7 @@ class _ShoppingListDetailScreenState
                         !isClosed && _editingItemId == pendingItems[i].id,
                     isSavingPrice:
                         !isClosed && _savingItemId == pendingItems[i].id,
+                    rateDateNote: rateDateNote,
                     onToggleBuy: () => _startBuyOrCorrect(pendingItems[i]),
                     onConfirmPrice: (price, currency) => _confirmBuyPrice(
                       pendingItems[i],
@@ -584,6 +591,7 @@ class _ShoppingListDetailScreenState
                         !isClosed && _editingItemId == boughtItems[i].id,
                     isSavingPrice:
                         !isClosed && _savingItemId == boughtItems[i].id,
+                    rateDateNote: rateDateNote,
                     onUnbuy: () => _unbuyItem(boughtItems[i]),
                     onStartCorrect: () => _startBuyOrCorrect(boughtItems[i]),
                     onConfirmPrice: (price, currency) => _confirmBuyPrice(
@@ -606,6 +614,7 @@ class _ShoppingListDetailScreenState
           rates: widget.rates,
           isBuyMode: isClosed || _isBuyMode,
           boughtCount: boughtItems.length,
+          todayCaracas: todayCaracas,
           onOpenRates: widget.onOpenRates,
         ),
       ],
