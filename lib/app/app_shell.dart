@@ -19,6 +19,8 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
+  static const _shoppingTabIndex = 2;
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +46,7 @@ class _AppShellState extends ConsumerState<AppShell>
     }
     if (state == AppLifecycleState.resumed) {
       unawaited(ref.read(lockStateProvider.notifier).onAppResumed());
+      unawaited(ref.read(ratesRefreshControllerProvider.notifier).refresh());
     }
   }
 
@@ -61,10 +64,18 @@ class _AppShellState extends ConsumerState<AppShell>
       bottomNavigationBar: NavigationBar(
         selectedIndex: widget.navigationShell.currentIndex,
         onDestinationSelected: (index) {
+          final isEnteringShopping =
+              index == _shoppingTabIndex &&
+              index != widget.navigationShell.currentIndex;
           widget.navigationShell.goBranch(
             index,
             initialLocation: index == widget.navigationShell.currentIndex,
           );
+          if (isEnteringShopping) {
+            unawaited(
+              ref.read(ratesRefreshControllerProvider.notifier).refresh(),
+            );
+          }
         },
         destinations: const [
           NavigationDestination(
