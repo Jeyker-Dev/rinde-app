@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11
+
+- **Refresco automático de tasas al volver a primer plano y al entrar a Compras (Fase 3 F1)**: al regresar la app a primer plano (`AppLifecycleState.resumed`) o entrar a la pestaña `Shopping` desde la barra inferior, `AppShell` (`lib/app/app_shell.dart`) solicita un refresco de tasas en segundo plano reutilizando `RatesRefreshController.refresh()`, ignorando llamadas concurrentes y manteniendo el respaldo sin conexión sin mostrar errores (commit `ca1b74d`).
+
 ## 2026-12-09
 
 - **Cerrar una lista de compras como gasto (Fase 3 T4)**: se agregó `closeList` en `DriftShoppingRepository` (transaccional en Drift: primero el gasto y después la lista cerrada con `closed_at` y `expense_id`, y encolado de la acción `close` vía `SyncQueue.enqueueAction`), el id determinístico del gasto con `uuid5` sobre el namespace de `ahorra-api` para que un reintento no duplique el gasto, la función pura `computeShoppingCloseExpense` (suma directa si las compras comparten moneda, conversión de USD a Bs con la tasa BCV en `spent_on` si son mixtas, redondeo half-even único), el puente `ShoppingExpenseGateway` en `features/shopping/domain/` implementado en `lib/app/` (`AppShoppingExpenseGateway`) para que compras no importe `expenses`, la hoja `CloseListSheet` desde `Finish shopping` con selector de categoría obligatorio, y la lista cerrada de solo lectura con `Closed on <fecha>` (commit `c109961`).
