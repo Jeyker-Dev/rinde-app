@@ -1,6 +1,7 @@
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/ids/uuid_v4.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
+import 'package:ahorra_app/core/sync/sync_row_reader.dart';
 import 'package:ahorra_app/features/shopping/data/shopping_mapper.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/product_price.dart';
@@ -439,6 +440,10 @@ class DriftShoppingRepository implements ShoppingRepository {
           listId: existing.listId,
           price: targetPrice,
           currency: targetCurrency,
+          bcvRate: bcvRate.value,
+          bcvRateDate: parseCalendarDate(bcvRate.valueDate),
+          usdtRate: usdtRate.value,
+          usdtRateDate: parseCalendarDate(usdtRate.valueDate),
         ),
       );
 

@@ -134,11 +134,19 @@ Map<String, dynamic> shoppingItemBuyPayload({
   required String listId,
   required Decimal price,
   required ShoppingCurrency currency,
+  required Decimal bcvRate,
+  required DateTime bcvRateDate,
+  required Decimal usdtRate,
+  required DateTime usdtRateDate,
 }) {
   return {
     'list_id': listId,
     'price': price.toStringAsFixed(shoppingPriceScale),
     'currency': currency.wireValue,
+    'bcv_rate': bcvRate.toString(),
+    'bcv_rate_date': formatShoppingCalendarDate(bcvRateDate),
+    'usdt_rate': usdtRate.toString(),
+    'usdt_rate_date': formatShoppingCalendarDate(usdtRateDate),
   };
 }
 

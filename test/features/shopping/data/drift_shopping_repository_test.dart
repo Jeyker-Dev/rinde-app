@@ -621,6 +621,10 @@ void main() {
           'list_id': list.id,
           'price': '1.46',
           'currency': 'usd',
+          'bcv_rate': '220',
+          'bcv_rate_date': '2026-12-07',
+          'usdt_rate': '300',
+          'usdt_rate_date': '2026-12-07',
         });
 
         // Nested path resolves offline using local row or payload list_id.
@@ -823,6 +827,71 @@ void main() {
         expect(prices.single.bcvRateDate, '2026-12-05');
         expect(prices.single.usdtRateValue, Decimal.parse('295.00000000'));
         expect(prices.single.usdtRateDate, '2026-12-06');
+
+        final queuedActions = (await outbox())
+            .where((row) => row.operation == 'action:buy')
+            .toList();
+        expect(queuedActions, hasLength(1));
+        final decodedPayload =
+            jsonDecode(queuedActions.single.payload) as Map<String, dynamic>;
+        expect(decodedPayload, {
+          'list_id': list.id,
+          'price': '5.00',
+          'currency': 'usd',
+          'bcv_rate': '215',
+          'bcv_rate_date': prices.single.bcvRateDate,
+          'usdt_rate': '295',
+          'usdt_rate_date': prices.single.usdtRateDate,
+        });
+      },
+    );
+
+    test(
+      'buy with rates stored only for yesterday enqueues payload with yesterday dates matching product_prices',
+      () async {
+        await seedTodayRates(
+          bcv: '218.12345678',
+          usdt: '299.87654321',
+          valueDate: '2026-12-06',
+        );
+
+        final product = await repository.createProduct(
+          name: 'Tea',
+          unit: ProductUnit.unit,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+
+        await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.parse('3.25'),
+          currency: ShoppingCurrency.usd,
+        );
+
+        final prices = await db.select(db.productPrices).get();
+        expect(prices, hasLength(1));
+        expect(prices.single.bcvRateDate, '2026-12-06');
+        expect(prices.single.usdtRateDate, '2026-12-06');
+
+        final queuedActions = (await outbox())
+            .where((row) => row.operation == 'action:buy')
+            .toList();
+        expect(queuedActions, hasLength(1));
+        final decodedPayload =
+            jsonDecode(queuedActions.single.payload) as Map<String, dynamic>;
+        expect(decodedPayload, {
+          'list_id': list.id,
+          'price': '3.25',
+          'currency': 'usd',
+          'bcv_rate': '218.12345678',
+          'bcv_rate_date': '2026-12-06',
+          'usdt_rate': '299.87654321',
+          'usdt_rate_date': '2026-12-06',
+        });
       },
     );
 
@@ -930,7 +999,23 @@ void main() {
         expect(prices.single.currency, 'ves');
         expect(prices.single.recordedOn, '2026-12-07');
         expect(prices.single.bcvRateValue, Decimal.parse('225.00000000'));
+        expect(prices.single.bcvRateDate, '2026-12-08');
         expect(prices.single.usdtRateValue, Decimal.parse('310.00000000'));
+        expect(prices.single.usdtRateDate, '2026-12-08');
+
+        final queuedBuys = (await outbox())
+            .where((row) => row.operation == 'action:buy')
+            .toList();
+        expect(queuedBuys, hasLength(2));
+        expect(jsonDecode(queuedBuys.last.payload) as Map<String, dynamic>, {
+          'list_id': list.id,
+          'price': '1900.00',
+          'currency': 'ves',
+          'bcv_rate': '225',
+          'bcv_rate_date': '2026-12-08',
+          'usdt_rate': '310',
+          'usdt_rate_date': '2026-12-08',
+        });
 
         final storedProduct = await (db.select(
           db.products,

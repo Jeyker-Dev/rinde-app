@@ -694,4 +694,134 @@ void main() {
       expect(stored.boughtPrice, isNull);
     },
   );
+
+  test(
+    'pushes buyItem action with rate fields unchanged in POST .../buy body',
+    () async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final queue = SyncQueue(db, now: () => now);
+      final repository = DriftShoppingRepository(
+        database: db,
+        syncQueue: queue,
+        now: () => now,
+      );
+
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-2026-12-07',
+              kind: 'bcv',
+              value: Decimal.parse('220.12345678'),
+              valueDate: '2026-12-07',
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-2026-12-07',
+              kind: 'usdt',
+              value: Decimal.parse('305.87654321'),
+              valueDate: '2026-12-07',
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+
+      final product = await repository.createProduct(
+        name: 'Pasta',
+        unit: ProductUnit.kg,
+      );
+      final list = await repository.createList(name: 'Market');
+      final item = await repository.addItem(
+        listId: list.id,
+        productId: product.id,
+        quantity: Decimal.parse('1.000'),
+      );
+      await repository.buyItem(
+        itemId: item.id,
+        price: Decimal.parse('2.50'),
+        currency: ShoppingCurrency.usd,
+      );
+
+      final api = _FakeSyncApi()
+        ..responses['PUT /products/${product.id}'] = SyncResponse(201, {
+          'id': product.id,
+          'name': 'Pasta',
+          'unit': 'kg',
+          'last_price': null,
+          'last_price_currency': null,
+          'archived_at': null,
+          'created_at': '2026-12-08T12:00:00Z',
+          'updated_at': '2026-12-08T12:00:00Z',
+        })
+        ..responses['PUT /shopping/lists/${list.id}'] = SyncResponse(201, {
+          'id': list.id,
+          'name': 'Market',
+          'status': 'open',
+          'closed_at': null,
+          'expense_id': null,
+          'deleted_at': null,
+          'created_at': '2026-12-08T12:00:00Z',
+          'updated_at': '2026-12-08T12:00:00Z',
+        })
+        ..responses['PUT /shopping/lists/${list.id}/items/${item.id}'] =
+            SyncResponse(201, {
+              'id': item.id,
+              'list_id': list.id,
+              'product_id': product.id,
+              'quantity': '1.000',
+              'status': 'pending',
+              'bought_price': null,
+              'bought_currency': null,
+              'bought_at': null,
+              'created_at': '2026-12-08T12:00:00Z',
+              'updated_at': '2026-12-08T12:00:00Z',
+            })
+        ..responses['POST /shopping/lists/${list.id}/items/${item.id}/buy'] =
+            SyncResponse(200, {
+              'id': item.id,
+              'list_id': list.id,
+              'product_id': product.id,
+              'quantity': '1.000',
+              'status': 'bought',
+              'bought_price': '2.50',
+              'bought_currency': 'usd',
+              'bought_at': '2026-12-08T12:00:00Z',
+              'created_at': '2026-12-08T12:00:00Z',
+              'updated_at': '2026-12-08T12:00:00Z',
+            });
+
+      final engine = SyncEngine(
+        database: db,
+        api: api,
+        handlers: [productHandler, listHandler, itemHandler, priceHandler],
+        now: () => now,
+      );
+
+      final result = await engine.sync();
+
+      expect(result.offline, isFalse);
+      expect(result.pushed, 4);
+      expect(
+        api.calls[3],
+        'POST /shopping/lists/${list.id}/items/${item.id}/buy',
+      );
+      expect(api.bodies[3], {
+        'list_id': list.id,
+        'price': '2.50',
+        'currency': 'usd',
+        'bcv_rate': '220.12345678',
+        'bcv_rate_date': '2026-12-07',
+        'usdt_rate': '305.87654321',
+        'usdt_rate_date': '2026-12-07',
+      });
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
 }
