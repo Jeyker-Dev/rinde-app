@@ -83,6 +83,30 @@ class ShoppingRatesSnapshot {
 
   static DateTime _calendarDay(DateTime date) =>
       DateTime.utc(date.year, date.month, date.day);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is ShoppingRatesSnapshot &&
+            bcvValue == other.bcvValue &&
+            usdtValue == other.usdtValue &&
+            bcvValueDate == other.bcvValueDate &&
+            usdtValueDate == other.usdtValueDate &&
+            ageText == other.ageText &&
+            isStale == other.isStale &&
+            isOfflineFallback == other.isOfflineFallback;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    bcvValue,
+    usdtValue,
+    bcvValueDate,
+    usdtValueDate,
+    ageText,
+    isStale,
+    isOfflineFallback,
+  );
 }
 
 /// Watches non-deleted open shopping lists ordered newest first, then id.
@@ -115,6 +139,104 @@ final purchaseRecordsProvider = StreamProvider.autoDispose
     .family<List<PurchaseRecord>, ShoppingRepository>(
       (ref, repository) => repository.watchPurchaseRecords(),
     );
+
+/// Watches stored purchase BCV and USDT rates keyed by `listItemId` for one list.
+final shoppingListPurchaseRatesProvider = StreamProvider.autoDispose
+    .family<
+      Map<String, PurchaseRates>,
+      ({ShoppingRepository repository, String listId})
+    >((ref, args) => args.repository.watchListPurchaseRates(args.listId));
+
+/// Arguments for [shoppingListTotalsProvider].
+@immutable
+class ShoppingListTotalsArgs {
+  const ShoppingListTotalsArgs({
+    required this.repository,
+    required this.listId,
+    this.rates,
+  });
+
+  final ShoppingRepository repository;
+  final String listId;
+  final ShoppingRatesSnapshot? rates;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is ShoppingListTotalsArgs &&
+            repository == other.repository &&
+            listId == other.listId &&
+            rates == other.rates;
+  }
+
+  @override
+  int get hashCode => Object.hash(repository, listId, rates);
+}
+
+/// Computes live [ShoppingListTotals] for a shopping list from Drift streams,
+/// valuing bought items with their stored purchase rates and pending items with
+/// today's rates.
+final shoppingListTotalsProvider = Provider.autoDispose
+    .family<AsyncValue<ShoppingListTotals>, ShoppingListTotalsArgs>((
+      ref,
+      args,
+    ) {
+      final listArgs = (repository: args.repository, listId: args.listId);
+      final itemsAsync = ref.watch(shoppingListItemsProvider(listArgs));
+      final productsAsync = ref.watch(activeProductsProvider(args.repository));
+      final purchaseRatesAsync = ref.watch(
+        shoppingListPurchaseRatesProvider(listArgs),
+      );
+      final pendingRemovalIds = ref.watch(pendingItemRemovalsProvider);
+      final bridgedRates = ref.watch(shoppingRatesBridgeProvider);
+      final rates = args.rates ?? bridgedRates;
+
+      if (itemsAsync.hasError) {
+        return AsyncValue.error(
+          itemsAsync.error!,
+          itemsAsync.stackTrace ?? StackTrace.current,
+        );
+      }
+      if (productsAsync.hasError) {
+        return AsyncValue.error(
+          productsAsync.error!,
+          productsAsync.stackTrace ?? StackTrace.current,
+        );
+      }
+      if (purchaseRatesAsync.hasError) {
+        return AsyncValue.error(
+          purchaseRatesAsync.error!,
+          purchaseRatesAsync.stackTrace ?? StackTrace.current,
+        );
+      }
+      if ((itemsAsync.isLoading && !itemsAsync.hasValue) ||
+          (productsAsync.isLoading && !productsAsync.hasValue) ||
+          (purchaseRatesAsync.isLoading && !purchaseRatesAsync.hasValue)) {
+        return const AsyncValue.loading();
+      }
+
+      final products = productsAsync.value ?? const <Product>[];
+      final productsById = {
+        for (final product in products) product.id: product,
+      };
+      final visibleItems = (itemsAsync.value ?? const <ShoppingListItem>[])
+          .where((item) => !pendingRemovalIds.contains(item.id))
+          .toList();
+      final purchaseRates =
+          purchaseRatesAsync.value ?? const <String, PurchaseRates>{};
+      final effectiveBcv = rates.hasUsableRates ? rates.bcvValue : null;
+      final effectiveUsdt = rates.hasUsableRates ? rates.usdtValue : null;
+
+      return AsyncValue.data(
+        computeShoppingListTotals(
+          items: visibleItems,
+          productsById: productsById,
+          bcvRate: effectiveBcv,
+          usdtRate: effectiveUsdt,
+          purchaseRatesByItemId: purchaseRates,
+        ),
+      );
+    });
 
 /// Bridges `shoppingRatesProvider` from `lib/app/` into `features/shopping`
 /// without creating a cross-feature or upward import.
@@ -226,6 +348,7 @@ final shoppingRecommendationsProvider = Provider.autoDispose
         productsById: productsById,
         bcvRate: effectiveBcv,
         usdtRate: effectiveUsdt,
+        purchaseRatesByItemId: const {},
       );
 
       return AsyncValue.data(

@@ -319,14 +319,27 @@ class _ShoppingListDetailScreenState
     final listAsync = ref.watch(shoppingListProvider(listArgs));
     final itemsAsync = ref.watch(shoppingListItemsProvider(listArgs));
     final productsAsync = ref.watch(activeProductsProvider(widget.repository));
+    final totalsAsync = ref.watch(
+      shoppingListTotalsProvider(
+        ShoppingListTotalsArgs(
+          repository: widget.repository,
+          listId: widget.listId,
+          rates: widget.rates,
+        ),
+      ),
+    );
     final pendingRemovalIds = ref.watch(pendingItemRemovalsProvider);
 
     final isInitialLoading =
         (listAsync.isLoading && !listAsync.hasValue) ||
         (itemsAsync.isLoading && !itemsAsync.hasValue) ||
-        (productsAsync.isLoading && !productsAsync.hasValue);
+        (productsAsync.isLoading && !productsAsync.hasValue) ||
+        (totalsAsync.isLoading && !totalsAsync.hasValue);
     final hasError =
-        listAsync.hasError || itemsAsync.hasError || productsAsync.hasError;
+        listAsync.hasError ||
+        itemsAsync.hasError ||
+        productsAsync.hasError ||
+        totalsAsync.hasError;
     final list = listAsync.value;
     final products = productsAsync.value ?? const <Product>[];
     final productsById = {for (final product in products) product.id: product};
@@ -342,12 +355,15 @@ class _ShoppingListDetailScreenState
     final effectiveUsdt = widget.rates.hasUsableRates
         ? widget.rates.usdtValue
         : null;
-    final totals = computeShoppingListTotals(
-      items: visibleItems,
-      productsById: productsById,
-      bcvRate: effectiveBcv,
-      usdtRate: effectiveUsdt,
-    );
+    final totals =
+        totalsAsync.value ??
+        computeShoppingListTotals(
+          items: const [],
+          productsById: const {},
+          bcvRate: effectiveBcv,
+          usdtRate: effectiveUsdt,
+          purchaseRatesByItemId: const {},
+        );
 
     return Scaffold(
       appBar: AppBar(

@@ -9,6 +9,25 @@ final _hundredRational = Decimal.fromInt(100).toRational();
 final _halfRational = Decimal.parse('0.5').toRational();
 final _zeroRational = Decimal.zero.toRational();
 
+/// Exchange rates recorded when a shopping list item was purchased.
+class PurchaseRates {
+  const PurchaseRates({required this.bcvRate, required this.usdtRate});
+
+  final Decimal bcvRate;
+  final Decimal usdtRate;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is PurchaseRates &&
+            bcvRate == other.bcvRate &&
+            usdtRate == other.usdtRate;
+  }
+
+  @override
+  int get hashCode => Object.hash(bcvRate, usdtRate);
+}
+
 /// Monetary totals in USD, VES (at BCV), and USDT to sell (at USDT/Bs).
 ///
 /// Any field that cannot be computed without valid today's rates stays `null`
@@ -244,8 +263,127 @@ ShoppingCloseExpense computeShoppingCloseExpense({
   );
 }
 
-/// Pure-Dart calculation of estimated (pending priced items), bought, and
-/// combined updated totals for a shopping list using [bcvRate] and [usdtRate].
+class _BoughtWithRatesAccumulator {
+  Decimal usd = Decimal.zero;
+  Decimal ves = Decimal.zero;
+  final Map<Decimal, Decimal> vesByBcv = {};
+  final Map<Decimal, Decimal> vesByUsdt = {};
+  int count = 0;
+  bool hasMissingRate = false;
+}
+
+void _addToBucket(Map<Decimal, Decimal> buckets, Decimal rate, Decimal amount) {
+  if (amount == Decimal.zero) return;
+  buckets[rate] = (buckets[rate] ?? Decimal.zero) + amount;
+}
+
+_BoughtWithRatesAccumulator _accumulateBoughtWithRates({
+  required List<ShoppingListItem> items,
+  required Map<String, PurchaseRates> purchaseRatesByItemId,
+}) {
+  final acc = _BoughtWithRatesAccumulator();
+
+  for (final item in items) {
+    if (item.status != ShoppingItemStatus.bought) continue;
+    final boughtPrice = item.boughtPrice;
+    final boughtCurrency = item.boughtCurrency;
+    if (boughtPrice == null || boughtCurrency == null) continue;
+
+    acc.count++;
+    final rates = purchaseRatesByItemId[item.id];
+    if (rates == null ||
+        rates.bcvRate <= Decimal.zero ||
+        rates.usdtRate <= Decimal.zero) {
+      acc.hasMissingRate = true;
+      continue;
+    }
+
+    final line = boughtPrice * item.quantity;
+    switch (boughtCurrency) {
+      case ShoppingCurrency.usd:
+        final lineVes = line * rates.bcvRate;
+        acc.usd += line;
+        acc.ves += lineVes;
+        _addToBucket(acc.vesByUsdt, rates.usdtRate, lineVes);
+      case ShoppingCurrency.ves:
+        acc.ves += line;
+        _addToBucket(acc.vesByBcv, rates.bcvRate, line);
+        _addToBucket(acc.vesByUsdt, rates.usdtRate, line);
+    }
+  }
+
+  return acc;
+}
+
+ShoppingMoneySummary _summarizeBought(_BoughtWithRatesAccumulator bought) {
+  return ShoppingMoneySummary(
+    totalUsd: _sumAndRoundHalfEven(
+      base: bought.usd,
+      ratiosByDivisor: bought.vesByBcv,
+    ),
+    totalVes: roundHalfEven(bought.ves, scale: shoppingPriceScale),
+    usdtToSell: _sumAndRoundHalfEven(
+      base: Decimal.zero,
+      ratiosByDivisor: bought.vesByUsdt,
+    ),
+  );
+}
+
+ShoppingMoneySummary _summarizeUpdated({
+  required _BoughtWithRatesAccumulator bought,
+  required _RawCurrencyAccumulator estimated,
+  required Decimal? validBcv,
+  required Decimal? validUsdt,
+}) {
+  final hasEstimated = estimated.usd != Decimal.zero || estimated.hasVes;
+  if (!hasEstimated) {
+    return _summarizeBought(bought);
+  }
+
+  if (validBcv == null || validUsdt == null) {
+    if (estimated.hasVes && validBcv == null) {
+      return const ShoppingMoneySummary(
+        totalUsd: null,
+        totalVes: null,
+        usdtToSell: null,
+      );
+    }
+    final combinedVesByBcv = Map<Decimal, Decimal>.of(bought.vesByBcv);
+    if (estimated.hasVes && validBcv != null) {
+      _addToBucket(combinedVesByBcv, validBcv, estimated.ves);
+    }
+    return ShoppingMoneySummary(
+      totalUsd: _sumAndRoundHalfEven(
+        base: bought.usd + estimated.usd,
+        ratiosByDivisor: combinedVesByBcv,
+      ),
+      totalVes: null,
+      usdtToSell: null,
+    );
+  }
+
+  final estimatedVesRaw = (estimated.usd * validBcv) + estimated.ves;
+  final combinedVes = bought.ves + estimatedVesRaw;
+  final combinedVesByBcv = Map<Decimal, Decimal>.of(bought.vesByBcv);
+  _addToBucket(combinedVesByBcv, validBcv, estimated.ves);
+  final combinedVesByUsdt = Map<Decimal, Decimal>.of(bought.vesByUsdt);
+  _addToBucket(combinedVesByUsdt, validUsdt, estimatedVesRaw);
+
+  return ShoppingMoneySummary(
+    totalUsd: _sumAndRoundHalfEven(
+      base: bought.usd + estimated.usd,
+      ratiosByDivisor: combinedVesByBcv,
+    ),
+    totalVes: roundHalfEven(combinedVes, scale: shoppingPriceScale),
+    usdtToSell: _sumAndRoundHalfEven(
+      base: Decimal.zero,
+      ratiosByDivisor: combinedVesByUsdt,
+    ),
+  );
+}
+
+/// Pure-Dart calculation of estimated (pending priced items), bought (each
+/// purchase's stored rates), and combined updated totals for a shopping list.
 ///
 /// Intermediate products and sums remain at full [Decimal] precision; each final
 /// output is rounded once half-to-even to 2 decimal places.
@@ -254,8 +392,13 @@ ShoppingListTotals computeShoppingListTotals({
   required Map<String, Product> productsById,
   required Decimal? bcvRate,
   required Decimal? usdtRate,
+  required Map<String, PurchaseRates> purchaseRatesByItemId,
 }) {
   final acc = _accumulateListItems(items: items, productsById: productsById);
+  final boughtAcc = _accumulateBoughtWithRates(
+    items: items,
+    purchaseRatesByItemId: purchaseRatesByItemId,
+  );
 
   final validBcv = bcvRate != null && bcvRate > Decimal.zero ? bcvRate : null;
   final validUsdt = usdtRate != null && usdtRate > Decimal.zero
@@ -267,16 +410,38 @@ ShoppingListTotals computeShoppingListTotals({
     bcvRate: validBcv,
     usdtRate: validUsdt,
   );
-  final boughtSummary = _summarize(
-    acc.bought,
-    bcvRate: validBcv,
-    usdtRate: validUsdt,
+
+  const missingSummary = ShoppingMoneySummary(
+    totalUsd: null,
+    totalVes: null,
+    usdtToSell: null,
   );
-  final updatedSummary = _summarize(
-    acc.updated,
-    bcvRate: validBcv,
-    usdtRate: validUsdt,
-  );
+
+  final ShoppingMoneySummary boughtSummary;
+  final ShoppingMoneySummary updatedSummary;
+  if (boughtAcc.hasMissingRate) {
+    boughtSummary = missingSummary;
+    updatedSummary = missingSummary;
+  } else if (boughtAcc.count == 0) {
+    boughtSummary = _summarize(
+      acc.bought,
+      bcvRate: validBcv,
+      usdtRate: validUsdt,
+    );
+    updatedSummary = _summarize(
+      acc.updated,
+      bcvRate: validBcv,
+      usdtRate: validUsdt,
+    );
+  } else {
+    boughtSummary = _summarizeBought(boughtAcc);
+    updatedSummary = _summarizeUpdated(
+      bought: boughtAcc,
+      estimated: acc.estimated,
+      validBcv: validBcv,
+      validUsdt: validUsdt,
+    );
+  }
 
   return ShoppingListTotals(
     estimated: ShoppingEstimatedTotals(
@@ -327,8 +492,21 @@ Decimal _divideExact(Decimal numerator, Decimal denominator) {
 }
 
 Decimal _divideRationalHalfEven(Decimal numerator, Decimal denominator) {
-  final scaled =
-      (numerator.toRational() / denominator.toRational()) * _hundredRational;
+  return _sumAndRoundHalfEven(
+    base: Decimal.zero,
+    ratiosByDivisor: {denominator: numerator},
+  );
+}
+
+Decimal _sumAndRoundHalfEven({
+  required Decimal base,
+  required Map<Decimal, Decimal> ratiosByDivisor,
+}) {
+  var total = base.toRational();
+  for (final entry in ratiosByDivisor.entries) {
+    total += entry.value.toRational() / entry.key.toRational();
+  }
+  final scaled = total * _hundredRational;
   final truncated = scaled.truncate();
   final truncatedRational = Decimal.fromBigInt(truncated).toRational();
   final fraction = (scaled - truncatedRational).abs();

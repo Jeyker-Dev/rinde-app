@@ -22,6 +22,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -158,6 +159,10 @@ class _FakeShoppingRepository implements ShoppingRepository {
 
   @override
   Stream<List<PurchaseRecord>> watchPurchaseRecords() => Stream.value(const []);
+
+  @override
+  Stream<Map<String, PurchaseRates>> watchListPurchaseRates(String listId) =>
+      Stream.value(const {});
 
   @override
   Future<Product> createProduct({

@@ -288,6 +288,7 @@ void main() {
         productsById: productsById,
         bcvRate: Decimal.parse('900.00000000'),
         usdtRate: Decimal.parse('950.00000000'),
+        purchaseRatesByItemId: const {},
       );
 
       expect(totals.estimated.totalUsd, Decimal.parse('6.00'));

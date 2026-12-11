@@ -121,6 +121,12 @@ void main() {
           },
           bcvRate: Decimal.parse('100.00'),
           usdtRate: Decimal.parse('120.00'),
+          purchaseRatesByItemId: {
+            'item-4': PurchaseRates(
+              bcvRate: Decimal.parse('100.00'),
+              usdtRate: Decimal.parse('120.00'),
+            ),
+          },
         );
 
         // Pending priced: 2.50 * 1.5 * 100 = 375.00 + 150 * 2 = 300.00 -> 675.00 VES
@@ -187,6 +193,7 @@ void main() {
           productsById: {itemA.id: itemA, itemB.id: itemB, itemC.id: itemC},
           bcvRate: Decimal.parse('100.00'),
           usdtRate: Decimal.parse('100.00'),
+          purchaseRatesByItemId: const {},
         );
 
         expect(totals.estimated.totalVes, Decimal.parse('4.50'));
@@ -222,6 +229,7 @@ void main() {
           productsById: {coffee.id: coffee},
           bcvRate: Decimal.parse('100.00'),
           usdtRate: null,
+          purchaseRatesByItemId: const {},
         );
 
         expect(usdOnlyMissingUsdt.estimated.totalUsd, Decimal.parse('10.00'));
@@ -244,11 +252,361 @@ void main() {
           productsById: {coffee.id: coffee, bread.id: bread},
           bcvRate: null,
           usdtRate: Decimal.parse('120.00'),
+          purchaseRatesByItemId: const {},
         );
 
         expect(mixedMissingBcv.estimated.totalUsd, isNull);
         expect(mixedMissingBcv.estimated.totalVes, isNull);
         expect(mixedMissingBcv.estimated.usdtToSell, isNull);
+      },
+    );
+
+    test(
+      'bought item recorded with BCV 100 and today BCV 200 uses stored rate 100',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        final totals = computeShoppingListTotals(
+          items: [
+            makeBoughtItem(
+              id: 'item-1',
+              productId: coffee.id,
+              quantity: Decimal.parse('1.500'),
+              boughtPrice: Decimal.parse('2.00'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+          ],
+          productsById: {coffee.id: coffee},
+          bcvRate: Decimal.parse('200.00'),
+          usdtRate: Decimal.parse('240.00'),
+          purchaseRatesByItemId: {
+            'item-1': PurchaseRates(
+              bcvRate: Decimal.parse('100.00'),
+              usdtRate: Decimal.parse('120.00'),
+            ),
+          },
+        );
+
+        expect(totals.bought.totalVes, Decimal.parse('300.00'));
+        expect(totals.bought.totalUsd, Decimal.parse('3.00'));
+        expect(totals.bought.usdtToSell, Decimal.parse('2.50'));
+      },
+    );
+
+    test(
+      'pending item still uses today rate while bought uses stored rate',
+      () {
+        final boughtProd = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final pendingProd = makeProduct(
+          id: 'p-pasta',
+          name: 'Pasta',
+          lastPrice: Decimal.parse('3.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        final totals = computeShoppingListTotals(
+          items: [
+            makeBoughtItem(
+              id: 'bought-item',
+              productId: boughtProd.id,
+              quantity: Decimal.one,
+              boughtPrice: Decimal.parse('2.00'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makePendingItem(
+              id: 'pending-item',
+              productId: pendingProd.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {
+            boughtProd.id: boughtProd,
+            pendingProd.id: pendingProd,
+          },
+          bcvRate: Decimal.parse('200.00'),
+          usdtRate: Decimal.parse('250.00'),
+          purchaseRatesByItemId: {
+            'bought-item': PurchaseRates(
+              bcvRate: Decimal.parse('100.00'),
+              usdtRate: Decimal.parse('120.00'),
+            ),
+          },
+        );
+
+        expect(totals.estimated.totalVes, Decimal.parse('600.00'));
+        expect(totals.estimated.totalUsd, Decimal.parse('3.00'));
+        expect(totals.estimated.usdtToSell, Decimal.parse('2.40'));
+        expect(totals.bcvRate, Decimal.parse('200.00'));
+        expect(totals.usdtRate, Decimal.parse('250.00'));
+        expect(totals.bought.totalVes, Decimal.parse('200.00'));
+        expect(totals.bought.totalUsd, Decimal.parse('2.00'));
+        expect(totals.bought.usdtToSell, Decimal.parse('1.67'));
+      },
+    );
+
+    test('mixed-currency bought list uses each purchase rate and rounds once', () {
+      final bread = makeProduct(id: 'p-bread', name: 'Bread');
+      final milk = makeProduct(id: 'p-milk', name: 'Milk');
+      final sugar = makeProduct(id: 'p-sugar', name: 'Sugar');
+
+      // VES: 100 + 150 + 200 = 450.00
+      // USD: 100/120 (0.8333...) + 150/180 (0.8333...) + 1.00 = 2.6666... -> 2.67
+      // USDT: 100/120 (0.8333...) + 150/180 (0.8333...) + 200/250 (0.80) = 2.4666... -> 2.47
+      final totals = computeShoppingListTotals(
+        items: [
+          makeBoughtItem(
+            id: 'i-1',
+            productId: bread.id,
+            quantity: Decimal.one,
+            boughtPrice: Decimal.parse('100.00'),
+            boughtCurrency: ShoppingCurrency.ves,
+          ),
+          makeBoughtItem(
+            id: 'i-2',
+            productId: milk.id,
+            quantity: Decimal.one,
+            boughtPrice: Decimal.parse('150.00'),
+            boughtCurrency: ShoppingCurrency.ves,
+          ),
+          makeBoughtItem(
+            id: 'i-3',
+            productId: sugar.id,
+            quantity: Decimal.one,
+            boughtPrice: Decimal.parse('1.00'),
+            boughtCurrency: ShoppingCurrency.usd,
+          ),
+        ],
+        productsById: {bread.id: bread, milk.id: milk, sugar.id: sugar},
+        bcvRate: Decimal.parse('200.00'),
+        usdtRate: Decimal.parse('250.00'),
+        purchaseRatesByItemId: {
+          'i-1': PurchaseRates(
+            bcvRate: Decimal.parse('120.00'),
+            usdtRate: Decimal.parse('120.00'),
+          ),
+          'i-2': PurchaseRates(
+            bcvRate: Decimal.parse('180.00'),
+            usdtRate: Decimal.parse('180.00'),
+          ),
+          'i-3': PurchaseRates(
+            bcvRate: Decimal.parse('200.00'),
+            usdtRate: Decimal.parse('250.00'),
+          ),
+        },
+      );
+
+      expect(totals.bought.totalVes, Decimal.parse('450.00'));
+      expect(totals.bought.totalUsd, Decimal.parse('2.67'));
+      expect(totals.bought.usdtToSell, Decimal.parse('2.47'));
+    });
+
+    test(
+      'bought item without stored rate makes bought and updated totals null, never 0',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final pasta = makeProduct(
+          id: 'p-pasta',
+          name: 'Pasta',
+          lastPrice: Decimal.parse('3.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        final totals = computeShoppingListTotals(
+          items: [
+            makeBoughtItem(
+              id: 'bought-no-rate',
+              productId: coffee.id,
+              quantity: Decimal.one,
+              boughtPrice: Decimal.parse('2.00'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makePendingItem(
+              id: 'pending-1',
+              productId: pasta.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {coffee.id: coffee, pasta.id: pasta},
+          bcvRate: Decimal.parse('200.00'),
+          usdtRate: Decimal.parse('250.00'),
+          purchaseRatesByItemId: const {},
+        );
+
+        expect(totals.bought.totalUsd, isNull);
+        expect(totals.bought.totalVes, isNull);
+        expect(totals.bought.usdtToSell, isNull);
+        expect(totals.updated.totalUsd, isNull);
+        expect(totals.updated.totalVes, isNull);
+        expect(totals.updated.usdtToSell, isNull);
+        expect(totals.estimated.totalVes, Decimal.parse('600.00'));
+        expect(totals.estimated.totalUsd, Decimal.parse('3.00'));
+        expect(totals.estimated.usdtToSell, Decimal.parse('2.40'));
+      },
+    );
+
+    test(
+      'updated equals bought (stored) plus estimated (today), summed raw and rounded once',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final pasta = makeProduct(
+          id: 'p-pasta',
+          name: 'Pasta',
+          lastPrice: Decimal.parse('3.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        final mixedRatesTotals = computeShoppingListTotals(
+          items: [
+            makeBoughtItem(
+              id: 'bought-item',
+              productId: coffee.id,
+              quantity: Decimal.one,
+              boughtPrice: Decimal.parse('2.00'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makePendingItem(
+              id: 'pending-item',
+              productId: pasta.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {coffee.id: coffee, pasta.id: pasta},
+          bcvRate: Decimal.parse('200.00'),
+          usdtRate: Decimal.parse('250.00'),
+          purchaseRatesByItemId: {
+            'bought-item': PurchaseRates(
+              bcvRate: Decimal.parse('100.00'),
+              usdtRate: Decimal.parse('120.00'),
+            ),
+          },
+        );
+
+        // Bought: 200.00 VES, 2.00 USD, 200/120 = 1.6666... -> 1.67 USDT
+        // Estimated: 600.00 VES, 3.00 USD, 600/250 = 2.40 USDT
+        // Updated raw: 800.00 VES, 5.00 USD, 1.6666... + 2.40 = 4.0666... -> 4.07 USDT
+        expect(mixedRatesTotals.updated.totalVes, Decimal.parse('800.00'));
+        expect(mixedRatesTotals.updated.totalUsd, Decimal.parse('5.00'));
+        expect(mixedRatesTotals.updated.usdtToSell, Decimal.parse('4.07'));
+
+        // Verify intermediate unrounded sum across bought (stored) + pending (today):
+        // 100/120 (0.8333...) + 100/120 (0.8333...) = 1.6666... -> 1.67 (not 0.83 + 0.83 = 1.66)
+        final bread = makeProduct(
+          id: 'p-bread',
+          name: 'Bread',
+          lastPrice: Decimal.parse('100.00'),
+          lastPriceCurrency: ShoppingCurrency.ves,
+        );
+        final milk = makeProduct(
+          id: 'p-milk',
+          name: 'Milk',
+          lastPrice: Decimal.parse('100.00'),
+          lastPriceCurrency: ShoppingCurrency.ves,
+        );
+        final singleRoundTotals = computeShoppingListTotals(
+          items: [
+            makeBoughtItem(
+              id: 'b-1',
+              productId: bread.id,
+              quantity: Decimal.one,
+              boughtPrice: Decimal.parse('100.00'),
+              boughtCurrency: ShoppingCurrency.ves,
+            ),
+            makePendingItem(
+              id: 'p-1',
+              productId: milk.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {bread.id: bread, milk.id: milk},
+          bcvRate: Decimal.parse('120.00'),
+          usdtRate: Decimal.parse('120.00'),
+          purchaseRatesByItemId: {
+            'b-1': PurchaseRates(
+              bcvRate: Decimal.parse('120.00'),
+              usdtRate: Decimal.parse('120.00'),
+            ),
+          },
+        );
+
+        expect(singleRoundTotals.bought.totalUsd, Decimal.parse('0.83'));
+        expect(singleRoundTotals.estimated.totalUsd, Decimal.parse('0.83'));
+        expect(singleRoundTotals.updated.totalVes, Decimal.parse('200.00'));
+        expect(singleRoundTotals.updated.totalUsd, Decimal.parse('1.67'));
+        expect(singleRoundTotals.updated.usdtToSell, Decimal.parse('1.67'));
+      },
+    );
+
+    test(
+      'bought totals stay computed from stored rates when today rates are missing while estimated stays null',
+      () {
+        final coffee = makeProduct(
+          id: 'p-coffee',
+          name: 'Coffee',
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final bread = makeProduct(
+          id: 'p-bread',
+          name: 'Bread',
+          lastPrice: Decimal.parse('150.00'),
+          lastPriceCurrency: ShoppingCurrency.ves,
+        );
+
+        final totals = computeShoppingListTotals(
+          items: [
+            makeBoughtItem(
+              id: 'b-1',
+              productId: coffee.id,
+              quantity: Decimal.one,
+              boughtPrice: Decimal.parse('2.00'),
+              boughtCurrency: ShoppingCurrency.usd,
+            ),
+            makePendingItem(
+              id: 'p-1',
+              productId: bread.id,
+              quantity: Decimal.one,
+            ),
+          ],
+          productsById: {coffee.id: coffee, bread.id: bread},
+          bcvRate: null,
+          usdtRate: null,
+          purchaseRatesByItemId: {
+            'b-1': PurchaseRates(
+              bcvRate: Decimal.parse('100.00'),
+              usdtRate: Decimal.parse('120.00'),
+            ),
+          },
+        );
+
+        expect(totals.bought.totalUsd, Decimal.parse('2.00'));
+        expect(totals.bought.totalVes, Decimal.parse('200.00'));
+        expect(totals.bought.usdtToSell, Decimal.parse('1.67'));
+        expect(totals.estimated.totalUsd, isNull);
+        expect(totals.estimated.totalVes, isNull);
+        expect(totals.estimated.usdtToSell, isNull);
+        expect(totals.updated.totalUsd, isNull);
+        expect(totals.updated.totalVes, isNull);
+        expect(totals.updated.usdtToSell, isNull);
       },
     );
   });

@@ -25,6 +25,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
@@ -291,6 +292,13 @@ class _RouterFakeShoppingRepository implements ShoppingRepository {
   @override
   Stream<List<PurchaseRecord>> watchPurchaseRecords() async* {
     yield const [];
+  }
+
+  @override
+  Stream<Map<String, PurchaseRates>> watchListPurchaseRates(
+    String listId,
+  ) async* {
+    yield const {};
   }
 
   @override

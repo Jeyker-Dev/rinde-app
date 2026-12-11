@@ -1011,6 +1011,130 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'detail screen and summary bar show stored-rate value for a bought item after today rate changed',
+      (tester) async {
+        final day1Repo = DriftShoppingRepository(
+          database: db,
+          syncQueue: queue,
+          expenseGateway: expenseGateway,
+          now: () => DateTime.utc(2026, 12, 1, 12),
+        );
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'bcv-day1',
+                kind: 'bcv',
+                value: Decimal.parse('100.00000000'),
+                valueDate: '2026-12-01',
+                origin: 'bcv_html',
+                status: 'confirmed',
+                fetchedAt: DateTime.utc(2026, 12, 1, 12),
+              ),
+            );
+        await db
+            .into(db.exchangeRates)
+            .insert(
+              ExchangeRatesCompanion.insert(
+                id: 'usdt-day1',
+                kind: 'usdt',
+                value: Decimal.parse('120.00000000'),
+                valueDate: '2026-12-01',
+                origin: 'binance_p2p',
+                status: 'confirmed',
+                fetchedAt: DateTime.utc(2026, 12, 1, 12),
+              ),
+            );
+
+        final coffee = await day1Repo.createProduct(
+          name: 'Coffee',
+          unit: ProductUnit.kg,
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await day1Repo.createList(name: 'Market');
+        final item = await day1Repo.addItem(
+          listId: list.id,
+          productId: coffee.id,
+          quantity: Decimal.parse('1.500'),
+        );
+        await day1Repo.buyItem(itemId: item.id);
+
+        final todaysRates = ShoppingRatesSnapshot(
+          bcvValue: Decimal.parse('200.00'),
+          usdtValue: Decimal.parse('240.00'),
+          bcvValueDate: DateTime.utc(2026, 12, 8),
+          usdtValueDate: DateTime.utc(2026, 12, 8),
+          ageText: '1 h ago',
+          isStale: false,
+        );
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: list.id,
+              repository: repository,
+              rates: todaysRates,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final summaryBar = find.byKey(ShoppingListDetailScreen.summaryBarKey);
+          final sellUsdtCard = find.byKey(
+            ShoppingListDetailScreen.sellUsdtCardKey,
+          );
+
+          expect(
+            find.descendant(
+              of: summaryBar,
+              matching: find.textContaining('3,00'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: summaryBar,
+              matching: find.textContaining('300,00'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: summaryBar,
+              matching: find.textContaining('2,50\u00A0USDT'),
+            ),
+            findsOneWidget,
+          );
+
+          expect(
+            find.descendant(
+              of: sellUsdtCard,
+              matching: find.textContaining('3,00'),
+            ),
+            findsWidgets,
+          );
+          expect(
+            find.descendant(
+              of: sellUsdtCard,
+              matching: find.textContaining('300,00'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: sellUsdtCard,
+              matching: find.textContaining('2,50\u00A0USDT'),
+            ),
+            findsOneWidget,
+          );
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
   });
 
   group('close list sheet and read-only closed state', () {

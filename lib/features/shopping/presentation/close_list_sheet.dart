@@ -1,3 +1,4 @@
+import 'package:ahorra_app/core/money/decimal_rounding.dart';
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
 import 'package:ahorra_app/core/ui/keep_together.dart';
 import 'package:ahorra_app/core/ui/money_triple.dart';
@@ -7,9 +8,11 @@ import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dar
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_rules.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_sheet_chrome.dart';
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -223,11 +226,9 @@ class _CloseTotalsSummary extends StatelessWidget {
     final colors = context.ahorraColors;
     final hasRates = rates.hasUsableRates;
 
-    final totals = computeShoppingListTotals(
-      items: boughtItems,
-      productsById: const {},
-      bcvRate: hasRates ? rates.bcvValue : null,
-      usdtRate: hasRates ? rates.usdtValue : null,
+    final (usdAmount, bcvBs) = _closeExpensePreviewAmounts(
+      boughtItems,
+      hasRates ? rates.bcvValue : null,
     );
 
     final ShoppingCloseExpense? closeExpense = hasRates
@@ -238,7 +239,6 @@ class _CloseTotalsSummary extends StatelessWidget {
           )
         : _trySingleCurrencyExpense(boughtItems);
 
-    final usdAmount = totals.bought.totalUsd;
     if (usdAmount == null) {
       return Container(
         width: double.infinity,
@@ -281,7 +281,7 @@ class _CloseTotalsSummary extends StatelessWidget {
     return MoneyTriple(
       label: 'Expense total',
       usdAmount: usdAmount,
-      bcvBs: hasRates ? totals.bought.totalVes : null,
+      bcvBs: hasRates ? bcvBs : null,
       bcvRate: hasRates ? rates.bcvValue : null,
       footer: closeExpense == null
           ? null
@@ -307,6 +307,40 @@ class _CloseTotalsSummary extends StatelessWidget {
       items: items,
       productsById: const {},
       bcvRate: null,
+    );
+  }
+
+  (Decimal?, Decimal?) _closeExpensePreviewAmounts(
+    List<ShoppingListItem> items,
+    Decimal? bcvRate,
+  ) {
+    var rawUsd = Decimal.zero;
+    var rawVes = Decimal.zero;
+    var hasVes = false;
+    for (final item in items) {
+      final price = item.boughtPrice;
+      final currency = item.boughtCurrency;
+      if (price == null || currency == null) continue;
+      final line = price * item.quantity;
+      switch (currency) {
+        case ShoppingCurrency.usd:
+          rawUsd += line;
+        case ShoppingCurrency.ves:
+          rawVes += line;
+          hasVes = true;
+      }
+    }
+    final validBcv = bcvRate != null && bcvRate > Decimal.zero ? bcvRate : null;
+    if (validBcv == null) {
+      final usdOnly = hasVes
+          ? null
+          : roundHalfEven(rawUsd, scale: shoppingPriceScale);
+      return (usdOnly, null);
+    }
+    final totalVesRaw = (rawUsd * validBcv) + rawVes;
+    return (
+      divideHalfEven(totalVesRaw, validBcv, scale: shoppingPriceScale),
+      roundHalfEven(totalVesRaw, scale: shoppingPriceScale),
     );
   }
 }

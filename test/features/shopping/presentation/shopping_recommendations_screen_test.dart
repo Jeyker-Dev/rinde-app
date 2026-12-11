@@ -13,6 +13,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:ahorra_app/features/shopping/presentation/sell_usdt_card.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_providers.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_recommendations_screen.dart';
@@ -57,6 +58,10 @@ class _StubShoppingRepository implements ShoppingRepository {
   @override
   Stream<List<ShoppingListItem>> watchListItems(String listId) =>
       Stream.value(const []);
+
+  @override
+  Stream<Map<String, PurchaseRates>> watchListPurchaseRates(String listId) =>
+      Stream.value(const {});
 
   @override
   Future<Product> createProduct({

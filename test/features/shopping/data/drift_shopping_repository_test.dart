@@ -15,6 +15,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_errors.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_recommendations.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
@@ -1665,6 +1666,154 @@ void main() {
         await repository.unbuyItem(itemId: item1.id);
         final afterUnbuy = await repository.watchPurchaseRecords().first;
         expect(afterUnbuy, isEmpty);
+      },
+    );
+  });
+
+  group('watchListPurchaseRates', () {
+    Future<void> seedRatesOn({
+      required String valueDate,
+      required String bcv,
+      required String usdt,
+    }) async {
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'bcv-$valueDate',
+              kind: 'bcv',
+              value: Decimal.parse(bcv),
+              valueDate: valueDate,
+              origin: 'bcv_html',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+      await db
+          .into(db.exchangeRates)
+          .insert(
+            ExchangeRatesCompanion.insert(
+              id: 'usdt-$valueDate',
+              kind: 'usdt',
+              value: Decimal.parse(usdt),
+              valueDate: valueDate,
+              origin: 'binance_p2p',
+              status: 'confirmed',
+              fetchedAt: now,
+            ),
+          );
+    }
+
+    test(
+      'returns stored rates for bought items of one list and omits pending items, manual prices, and other lists',
+      () async {
+        now = DateTime.utc(2026, 12, 1, 12);
+        await seedRatesOn(
+          valueDate: '2026-12-01',
+          bcv: '100.00000000',
+          usdt: '120.00000000',
+        );
+
+        final coffee = await repository.createProduct(
+          name: 'Coffee',
+          unit: ProductUnit.kg,
+          lastPrice: Decimal.parse('2.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final bread = await repository.createProduct(
+          name: 'Bread',
+          unit: ProductUnit.unit,
+          lastPrice: Decimal.parse('150.00'),
+          lastPriceCurrency: ShoppingCurrency.ves,
+        );
+        final milk = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('3.00'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+
+        // Manual price row must never appear in purchase rates map.
+        await db
+            .into(db.productPrices)
+            .insert(
+              ProductPricesCompanion.insert(
+                id: 'manual-1',
+                productId: coffee.id,
+                price: Decimal.parse('1.50'),
+                currency: 'usd',
+                recordedOn: '2026-12-01',
+                source: 'manual',
+                bcvRateValue: Decimal.parse('90.00000000'),
+                bcvRateDate: '2026-12-01',
+                usdtRateValue: Decimal.parse('110.00000000'),
+                usdtRateDate: '2026-12-01',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final list1 = await repository.createList(name: 'List 1');
+        final list2 = await repository.createList(name: 'List 2');
+
+        final boughtDay1 = await repository.addItem(
+          listId: list1.id,
+          productId: coffee.id,
+          quantity: Decimal.one,
+        );
+        final boughtDay2 = await repository.addItem(
+          listId: list1.id,
+          productId: bread.id,
+          quantity: Decimal.one,
+        );
+        final pendingItem = await repository.addItem(
+          listId: list1.id,
+          productId: milk.id,
+          quantity: Decimal.one,
+        );
+        final otherListBought = await repository.addItem(
+          listId: list2.id,
+          productId: coffee.id,
+          quantity: Decimal.one,
+        );
+
+        await repository.buyItem(itemId: boughtDay1.id);
+
+        now = DateTime.utc(2026, 12, 8, 12);
+        await seedRatesOn(
+          valueDate: '2026-12-08',
+          bcv: '200.00000000',
+          usdt: '250.00000000',
+        );
+        await repository.buyItem(itemId: boughtDay2.id);
+        await repository.buyItem(itemId: otherListBought.id);
+
+        final ratesMap = await repository
+            .watchListPurchaseRates(list1.id)
+            .first;
+        expect(ratesMap.keys, unorderedEquals([boughtDay1.id, boughtDay2.id]));
+        expect(ratesMap.containsKey(pendingItem.id), isFalse);
+        expect(ratesMap.containsKey(otherListBought.id), isFalse);
+        expect(
+          ratesMap[boughtDay1.id],
+          PurchaseRates(
+            bcvRate: Decimal.parse('100.00000000'),
+            usdtRate: Decimal.parse('120.00000000'),
+          ),
+        );
+        expect(
+          ratesMap[boughtDay2.id],
+          PurchaseRates(
+            bcvRate: Decimal.parse('200.00000000'),
+            usdtRate: Decimal.parse('250.00000000'),
+          ),
+        );
+
+        await repository.unbuyItem(itemId: boughtDay1.id);
+        final afterUnbuy = await repository
+            .watchListPurchaseRates(list1.id)
+            .first;
+        expect(afterUnbuy.keys, [boughtDay2.id]);
       },
     );
   });

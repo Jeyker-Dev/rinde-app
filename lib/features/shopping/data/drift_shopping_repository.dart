@@ -134,6 +134,39 @@ class DriftShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Stream<Map<String, PurchaseRates>> watchListPurchaseRates(String listId) {
+    final query =
+        _database.select(_database.productPrices).join([
+          innerJoin(
+            _database.shoppingListItems,
+            _database.shoppingListItems.id.equalsExp(
+              _database.productPrices.listItemId,
+            ),
+          ),
+        ])..where(
+          _database.shoppingListItems.listId.equals(listId) &
+              _database.productPrices.source.equals(
+                ProductPriceSource.purchase.wireValue,
+              ),
+        );
+
+    return query.watch().map((rows) {
+      final ratesByItemId = <String, PurchaseRates>{};
+      for (final row in rows) {
+        final priceRow = row.readTable(_database.productPrices);
+        final itemId = priceRow.listItemId;
+        if (itemId != null) {
+          ratesByItemId[itemId] = PurchaseRates(
+            bcvRate: priceRow.bcvRateValue,
+            usdtRate: priceRow.usdtRateValue,
+          );
+        }
+      }
+      return ratesByItemId;
+    });
+  }
+
+  @override
   Future<Product> createProduct({
     required String name,
     required ProductUnit unit,
