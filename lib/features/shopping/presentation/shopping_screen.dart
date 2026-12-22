@@ -33,11 +33,19 @@ class ShoppingScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final listsAsync = ref.watch(openShoppingListsProvider(repository));
-    final isInitialLoading = listsAsync.isLoading && !listsAsync.hasValue;
-    final lists = listsAsync.value ?? const <ShoppingList>[];
-    final hasError = listsAsync.hasError;
-    final isEmpty = !isInitialLoading && !hasError && lists.isEmpty;
+    final templatesAsync = ref.watch(shoppingTemplatesProvider(repository));
+    final purchasesAsync = ref.watch(openShoppingPurchasesProvider(repository));
+    final isInitialLoading =
+        (templatesAsync.isLoading && !templatesAsync.hasValue) ||
+        (purchasesAsync.isLoading && !purchasesAsync.hasValue);
+    final templates = templatesAsync.value ?? const <ShoppingList>[];
+    final purchases = purchasesAsync.value ?? const <ShoppingList>[];
+    final hasError = templatesAsync.hasError || purchasesAsync.hasError;
+    final isEmpty =
+        !isInitialLoading &&
+        !hasError &&
+        templates.isEmpty &&
+        purchases.isEmpty;
     final stackHeaderActions =
         MediaQuery.textScalerOf(context).scale(1.0) >= _largeTextScaleThreshold;
 
@@ -68,7 +76,9 @@ class ShoppingScreen extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: onRefresh ?? _noopRefresh,
         child: _buildBody(
-          lists: lists,
+          context: context,
+          templates: templates,
+          purchases: purchases,
           isInitialLoading: isInitialLoading,
           hasError: hasError,
           isEmpty: isEmpty,
@@ -79,7 +89,9 @@ class ShoppingScreen extends ConsumerWidget {
   }
 
   Widget _buildBody({
-    required List<ShoppingList> lists,
+    required BuildContext context,
+    required List<ShoppingList> templates,
+    required List<ShoppingList> purchases,
     required bool isInitialLoading,
     required bool hasError,
     required bool isEmpty,
@@ -101,6 +113,10 @@ class ShoppingScreen extends ConsumerWidget {
       );
     }
 
+    final sectionStyle = Theme.of(context).textTheme.titleSmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -112,13 +128,32 @@ class ShoppingScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
         ],
-        for (var i = 0; i < lists.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
-          _ShoppingListCard(
-            list: lists[i],
-            repository: repository,
-            onTap: () => onOpenList(lists[i]),
-          ),
+        if (templates.isNotEmpty) ...[
+          Text('Templates', style: sectionStyle),
+          const SizedBox(height: 8),
+          for (var i = 0; i < templates.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _ShoppingListCard(
+              list: templates[i],
+              repository: repository,
+              onTap: () => onOpenList(templates[i]),
+            ),
+          ],
+          if (purchases.isNotEmpty) const SizedBox(height: 20),
+        ],
+        if (purchases.isNotEmpty) ...[
+          if (templates.isNotEmpty) ...[
+            Text('Open purchases', style: sectionStyle),
+            const SizedBox(height: 8),
+          ],
+          for (var i = 0; i < purchases.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _ShoppingListCard(
+              list: purchases[i],
+              repository: repository,
+              onTap: () => onOpenList(purchases[i]),
+            ),
+          ],
         ],
       ],
     );
@@ -185,6 +220,14 @@ class _ShoppingListCard extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
+                if (list.isTemplate) ...[
+                  Icon(
+                    Icons.bookmark_outline,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

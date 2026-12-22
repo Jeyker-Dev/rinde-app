@@ -10,6 +10,13 @@ abstract interface class ShoppingRepository {
   /// Watches non-deleted open shopping lists ordered newest first, then by id.
   Stream<List<ShoppingList>> watchOpenLists();
 
+  /// Watches open, non-deleted store templates ordered newest first, then by id.
+  Stream<List<ShoppingList>> watchTemplates();
+
+  /// Watches open, non-deleted non-template shopping lists ordered newest first,
+  /// then by id.
+  Stream<List<ShoppingList>> watchOpenPurchases();
+
   /// Watches a single non-deleted shopping list, emitting `null` if absent or deleted.
   Stream<ShoppingList?> watchList(String listId);
 
@@ -37,6 +44,14 @@ abstract interface class ShoppingRepository {
 
   /// Creates an open shopping list locally and queues its sync upsert.
   Future<ShoppingList> createList({required String name});
+
+  /// Creates an open store template locally and queues its sync upsert.
+  Future<ShoppingList> createTemplate({required String name});
+
+  /// Copies a store template's items (product id and quantity, all pending, no
+  /// prices or rates) into a new open non-template shopping list inside one
+  /// transaction, queuing list and item upserts.
+  Future<ShoppingList> startPurchaseFromTemplate({required String templateId});
 
   /// Renames an open, non-deleted shopping list locally and queues its sync upsert.
   Future<ShoppingList> renameList({

@@ -263,6 +263,22 @@ class _RouterFakeShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Stream<List<ShoppingList>> watchTemplates() async* {
+    yield _lists.where((list) => list.isTemplate).toList();
+    yield* _listsController.stream.map(
+      (all) => all.where((list) => list.isTemplate).toList(),
+    );
+  }
+
+  @override
+  Stream<List<ShoppingList>> watchOpenPurchases() async* {
+    yield _lists.where((list) => !list.isTemplate).toList();
+    yield* _listsController.stream.map(
+      (all) => all.where((list) => !list.isTemplate).toList(),
+    );
+  }
+
+  @override
   Stream<ShoppingList?> watchList(String listId) async* {
     ShoppingList? findMatch() {
       for (final list in _lists) {
@@ -323,6 +339,27 @@ class _RouterFakeShoppingRepository implements ShoppingRepository {
     _listsController.add(List.unmodifiable(_lists));
     return created;
   }
+
+  @override
+  Future<ShoppingList> createTemplate({required String name}) async {
+    final now = DateTime.utc(2026, 11, 25);
+    final created = ShoppingList(
+      id: 'tpl-${_lists.length + 1}',
+      name: name,
+      status: ShoppingListStatus.open,
+      isTemplate: true,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _lists.add(created);
+    _listsController.add(List.unmodifiable(_lists));
+    return created;
+  }
+
+  @override
+  Future<ShoppingList> startPurchaseFromTemplate({
+    required String templateId,
+  }) => throw UnimplementedError();
 
   @override
   Future<ShoppingList> renameList({

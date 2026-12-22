@@ -30,6 +30,7 @@ class ShoppingLists extends Table {
 
   /// `open` or `closed`, as the API spells it.
   TextColumn get status => text()();
+  BoolColumn get isTemplate => boolean().withDefault(const Constant(false))();
   DateTimeColumn get closedAt => dateTime().nullable()();
   TextColumn get expenseId => text().nullable()();
   DateTimeColumn get deletedAt => dateTime().nullable()();

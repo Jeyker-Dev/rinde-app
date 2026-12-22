@@ -15,6 +15,7 @@ import 'package:ahorra_app/features/expenses/domain/default_categories.dart';
 import 'package:ahorra_app/features/shopping/data/drift_shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_expense_gateway.dart';
+import 'package:ahorra_app/features/shopping/domain/shopping_list.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_list_item.dart';
 import 'package:ahorra_app/features/shopping/domain/shopping_repository.dart';
 import 'package:ahorra_app/features/shopping/presentation/add_product_sheet.dart';
@@ -44,6 +45,7 @@ Widget _buildDetailScreen({
   ShoppingExpenseGateway? expenseGateway,
   ShoppingRatesSnapshot? rates,
   DateTime? todayCaracas,
+  ValueChanged<ShoppingList>? onOpenList,
   double textScale = 1.0,
 }) {
   return ProviderScope(
@@ -61,6 +63,7 @@ Widget _buildDetailScreen({
         expenseGateway: expenseGateway,
         rates: rates ?? _usableRates,
         todayCaracas: todayCaracas ?? DateTime.utc(2026, 12, 8),
+        onOpenList: onOpenList,
       ),
     ),
   );
@@ -1636,6 +1639,81 @@ void main() {
           categoriesController.addError(StateError('boom'));
           await tester.pumpAndSettle();
           expect(find.text('Could not load categories.'), findsOneWidget);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      },
+    );
+
+    testWidgets(
+      'template detail hides buy mode and Finish shopping, keeps editing, and New purchase creates and opens an open copy',
+      (tester) async {
+        final beef = await repository.createProduct(
+          name: 'Beef',
+          unit: ProductUnit.kg,
+        );
+        final template = await repository.createTemplate(name: 'Butcher');
+        await repository.addItem(
+          listId: template.id,
+          productId: beef.id,
+          quantity: Decimal.parse('2.000'),
+        );
+        ShoppingList? openedPurchase;
+
+        try {
+          await tester.pumpWidget(
+            _buildDetailScreen(
+              listId: template.id,
+              repository: repository,
+              expenseGateway: expenseGateway,
+              onOpenList: (created) => openedPurchase = created,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Butcher'), findsOneWidget);
+          expect(find.text('Go to store'), findsNothing);
+          expect(find.text('Finish shopping'), findsNothing);
+          expect(
+            find.byKey(ShoppingListDetailScreen.summaryBarKey),
+            findsNothing,
+          );
+          expect(
+            find.widgetWithText(OutlinedButton, 'Add product'),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(ShoppingListDetailScreen.renameButtonKey),
+            findsOneWidget,
+          );
+
+          final newPurchaseButton = find.byKey(
+            ShoppingListDetailScreen.newPurchaseButtonKey,
+          );
+          expect(newPurchaseButton, findsOneWidget);
+          expect(find.text('New purchase'), findsOneWidget);
+          await tester.tap(newPurchaseButton);
+          await tester.pumpAndSettle();
+
+          expect(openedPurchase, isNotNull);
+          expect(openedPurchase!.id, isNot(template.id));
+          expect(openedPurchase!.name, 'Butcher');
+          expect(openedPurchase!.isTemplate, isFalse);
+          expect(openedPurchase!.status.wireValue, 'open');
+
+          final copiedItems = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.listId.equals(openedPurchase!.id))).get();
+          expect(copiedItems, hasLength(1));
+          expect(copiedItems.single.productId, beef.id);
+          expect(copiedItems.single.quantity, Decimal.parse('2.000'));
+          expect(copiedItems.single.status, 'pending');
+
+          final templateItems = await (db.select(
+            db.shoppingListItems,
+          )..where((t) => t.listId.equals(template.id))).get();
+          expect(templateItems, hasLength(1));
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(milliseconds: 10));

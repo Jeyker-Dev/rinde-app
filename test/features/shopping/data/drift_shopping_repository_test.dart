@@ -174,7 +174,10 @@ void main() {
         expect(queued, hasLength(3));
         expect(queued[1].entity, 'shopping_list');
         expect(queued[1].entityId, list.id);
-        expect(jsonDecode(queued[1].payload), {'name': 'Supermarket'});
+        expect(jsonDecode(queued[1].payload), {
+          'name': 'Supermarket',
+          'is_template': false,
+        });
 
         expect(queued[2].entity, 'shopping_list_item');
         expect(queued[2].entityId, item.id);
@@ -299,7 +302,10 @@ void main() {
       expect(queued.single.entity, 'shopping_list');
       expect(queued.single.entityId, list.id);
       expect(queued.single.operation, 'upsert');
-      expect(jsonDecode(queued.single.payload), {'name': 'New Name'});
+      expect(jsonDecode(queued.single.payload), {
+        'name': 'New Name',
+        'is_template': false,
+      });
     });
 
     test(
@@ -1814,6 +1820,227 @@ void main() {
             .watchListPurchaseRates(list1.id)
             .first;
         expect(afterUnbuy.keys, [boughtDay2.id]);
+      },
+    );
+  });
+
+  group('store templates', () {
+    test(
+      'createTemplate creates an open template and queues is_template true',
+      () async {
+        final template = await repository.createTemplate(name: '  Butcher  ');
+
+        expect(template.name, 'Butcher');
+        expect(template.status, ShoppingListStatus.open);
+        expect(template.isTemplate, isTrue);
+        expect(template.closedAt, isNull);
+        expect(template.expenseId, isNull);
+
+        final queued = await outbox();
+        expect(queued, hasLength(1));
+        expect(queued.single.entity, 'shopping_list');
+        expect(queued.single.entityId, template.id);
+        expect(queued.single.operation, 'upsert');
+        expect(jsonDecode(queued.single.payload), {
+          'name': 'Butcher',
+          'is_template': true,
+        });
+      },
+    );
+
+    test(
+      'watchTemplates returns only open non-deleted templates and watchOpenPurchases excludes templates',
+      () async {
+        final purchase = await repository.createList(name: 'Weekly Market');
+        final template = await repository.createTemplate(name: 'Butcher');
+        await db
+            .into(db.shoppingLists)
+            .insert(
+              ShoppingListsCompanion.insert(
+                id: 'tpl-deleted',
+                name: 'Deleted Template',
+                status: 'open',
+                isTemplate: const Value(true),
+                deletedAt: Value(now),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await db
+            .into(db.shoppingLists)
+            .insert(
+              ShoppingListsCompanion.insert(
+                id: 'list-closed',
+                name: 'Closed Purchase',
+                status: 'closed',
+                closedAt: Value(now),
+                expenseId: const Value('exp-closed'),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final templates = await repository.watchTemplates().first;
+        expect(templates.map((list) => list.id), [template.id]);
+
+        final openPurchases = await repository.watchOpenPurchases().first;
+        expect(openPurchases.map((list) => list.id), [purchase.id]);
+      },
+    );
+
+    test(
+      'startPurchaseFromTemplate copies every item as pending into a new open list and leaves template unchanged',
+      () async {
+        final meat = await repository.createProduct(
+          name: 'Steak',
+          unit: ProductUnit.kg,
+          lastPrice: Decimal.parse('11.50'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final chicken = await repository.createProduct(
+          name: 'Chicken',
+          unit: ProductUnit.kg,
+        );
+        final template = await repository.createTemplate(name: 'Butcher Shop');
+        final tplMeat = await repository.addItem(
+          listId: template.id,
+          productId: meat.id,
+          quantity: Decimal.parse('2.500'),
+        );
+        now = now.add(const Duration(minutes: 1));
+        final tplChicken = await repository.addItem(
+          listId: template.id,
+          productId: chicken.id,
+          quantity: Decimal.parse('1.250'),
+        );
+        final outboxBefore = await outbox();
+
+        now = now.add(const Duration(minutes: 5));
+        final purchase = await repository.startPurchaseFromTemplate(
+          templateId: template.id,
+        );
+
+        expect(purchase.id, isNot(template.id));
+        expect(purchase.name, 'Butcher Shop');
+        expect(purchase.status, ShoppingListStatus.open);
+        expect(purchase.isTemplate, isFalse);
+        expect(purchase.closedAt, isNull);
+        expect(purchase.expenseId, isNull);
+
+        final copiedItems = await repository.watchListItems(purchase.id).first;
+        expect(copiedItems, hasLength(2));
+        final copiedByProduct = {
+          for (final item in copiedItems) item.productId: item,
+        };
+        final copiedMeat = copiedByProduct[meat.id]!;
+        final copiedChicken = copiedByProduct[chicken.id]!;
+        expect(copiedMeat.id, isNot(tplMeat.id));
+        expect(copiedMeat.listId, purchase.id);
+        expect(copiedMeat.quantity, Decimal.parse('2.500'));
+        expect(copiedMeat.status, ShoppingItemStatus.pending);
+        expect(copiedMeat.boughtPrice, isNull);
+        expect(copiedMeat.boughtCurrency, isNull);
+        expect(copiedMeat.boughtAt, isNull);
+        expect(copiedChicken.id, isNot(tplChicken.id));
+        expect(copiedChicken.listId, purchase.id);
+        expect(copiedChicken.quantity, Decimal.parse('1.250'));
+        expect(copiedChicken.status, ShoppingItemStatus.pending);
+        expect(copiedChicken.boughtPrice, isNull);
+        expect(copiedChicken.boughtCurrency, isNull);
+        expect(copiedChicken.boughtAt, isNull);
+
+        final templateItemsAfter = await repository
+            .watchListItems(template.id)
+            .first;
+        expect(templateItemsAfter, [tplMeat, tplChicken]);
+        final templateAfter = await repository.watchList(template.id).first;
+        expect(templateAfter?.isTemplate, isTrue);
+        expect(templateAfter?.status, ShoppingListStatus.open);
+
+        final newOutbox = (await outbox()).sublist(outboxBefore.length);
+        expect(newOutbox, hasLength(3));
+        expect(newOutbox[0].entity, 'shopping_list');
+        expect(newOutbox[0].entityId, purchase.id);
+        expect(newOutbox[0].operation, 'upsert');
+        expect(jsonDecode(newOutbox[0].payload), {
+          'name': 'Butcher Shop',
+          'is_template': false,
+        });
+        final itemOutboxById = {
+          for (final entry in newOutbox.sublist(1)) entry.entityId: entry,
+        };
+        expect(itemOutboxById.keys, {copiedMeat.id, copiedChicken.id});
+        expect(itemOutboxById[copiedMeat.id]!.entity, 'shopping_list_item');
+        expect(jsonDecode(itemOutboxById[copiedMeat.id]!.payload), {
+          'list_id': purchase.id,
+          'product_id': meat.id,
+          'quantity': '2.500',
+        });
+        expect(itemOutboxById[copiedChicken.id]!.entity, 'shopping_list_item');
+        expect(jsonDecode(itemOutboxById[copiedChicken.id]!.payload), {
+          'list_id': purchase.id,
+          'product_id': chicken.id,
+          'quantity': '1.250',
+        });
+      },
+    );
+
+    test(
+      'startPurchaseFromTemplate rejects a non-template list and writes nothing',
+      () async {
+        final regularList = await repository.createList(name: 'Normal');
+
+        await expectLater(
+          () => repository.startPurchaseFromTemplate(templateId: regularList.id),
+          throwsA(isA<ShoppingListNotTemplateException>()),
+        );
+
+        expect(await db.select(db.shoppingLists).get(), hasLength(1));
+        expect(await outbox(), hasLength(1));
+      },
+    );
+
+    test(
+      'closeList on a template throws ShoppingTemplateCannotBeClosedException and writes nothing',
+      () async {
+        final template = await repository.createTemplate(name: 'Bakery');
+        final outboxBefore = await outbox();
+
+        await expectLater(
+          () => repository.closeList(
+            listId: template.id,
+            categoryId: DefaultCategories.groceriesId,
+          ),
+          throwsA(isA<ShoppingTemplateCannotBeClosedException>()),
+        );
+
+        final stored = await repository.watchList(template.id).first;
+        expect(stored?.status, ShoppingListStatus.open);
+        expect(stored?.isTemplate, isTrue);
+        expect(stored?.expenseId, isNull);
+        expect(await db.select(db.expenses).get(), isEmpty);
+        expect(await outbox(), hasLength(outboxBefore.length));
+      },
+    );
+
+    test(
+      'renameList on a template preserves isTemplate locally and in sync payload',
+      () async {
+        final template = await repository.createTemplate(name: 'Old Store');
+
+        final renamed = await repository.renameList(
+          listId: template.id,
+          name: 'New Store',
+        );
+
+        expect(renamed.isTemplate, isTrue);
+        expect(renamed.name, 'New Store');
+
+        final queued = await outbox();
+        expect(jsonDecode(queued.last.payload), {
+          'name': 'New Store',
+          'is_template': true,
+        });
       },
     );
   });

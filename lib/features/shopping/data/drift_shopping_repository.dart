@@ -42,13 +42,25 @@ class DriftShoppingRepository implements ShoppingRepository {
   final DateTime Function() _now;
 
   @override
-  Stream<List<ShoppingList>> watchOpenLists() {
+  Stream<List<ShoppingList>> watchOpenLists() => _watchOpenLists();
+
+  @override
+  Stream<List<ShoppingList>> watchTemplates() =>
+      _watchOpenLists(isTemplate: true);
+
+  @override
+  Stream<List<ShoppingList>> watchOpenPurchases() =>
+      _watchOpenLists(isTemplate: false);
+
+  Stream<List<ShoppingList>> _watchOpenLists({bool? isTemplate}) {
     final query = _database.select(_database.shoppingLists)
-      ..where(
-        (table) =>
+      ..where((table) {
+        final openAndVisible =
             table.deletedAt.isNull() &
-            table.status.equals(ShoppingListStatus.open.wireValue),
-      )
+            table.status.equals(ShoppingListStatus.open.wireValue);
+        if (isTemplate == null) return openAndVisible;
+        return openAndVisible & table.isTemplate.equals(isTemplate);
+      })
       ..orderBy([
         (table) => OrderingTerm.desc(table.createdAt),
         (table) => OrderingTerm.asc(table.id),
@@ -223,7 +235,17 @@ class DriftShoppingRepository implements ShoppingRepository {
   }
 
   @override
-  Future<ShoppingList> createList({required String name}) async {
+  Future<ShoppingList> createList({required String name}) =>
+      _createListRow(name: name, isTemplate: false);
+
+  @override
+  Future<ShoppingList> createTemplate({required String name}) =>
+      _createListRow(name: name, isTemplate: true);
+
+  Future<ShoppingList> _createListRow({
+    required String name,
+    required bool isTemplate,
+  }) async {
     final normalizedName = normalizeShoppingListName(name);
 
     return _database.transaction(() async {
@@ -237,6 +259,7 @@ class DriftShoppingRepository implements ShoppingRepository {
               id: id,
               name: normalizedName,
               status: ShoppingListStatus.open.wireValue,
+              isTemplate: Value(isTemplate),
               createdAt: timestamp,
               updatedAt: timestamp,
             ),
@@ -245,13 +268,107 @@ class DriftShoppingRepository implements ShoppingRepository {
       await _syncQueue.enqueueUpsert(
         entity: shoppingListSyncEntity,
         id: id,
-        payload: shoppingListUpsertPayload(name: normalizedName),
+        payload: shoppingListUpsertPayload(
+          name: normalizedName,
+          isTemplate: isTemplate,
+        ),
       );
 
       return ShoppingList(
         id: id,
         name: normalizedName,
         status: ShoppingListStatus.open,
+        isTemplate: isTemplate,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      );
+    });
+  }
+
+  @override
+  Future<ShoppingList> startPurchaseFromTemplate({
+    required String templateId,
+  }) async {
+    return _database.transaction(() async {
+      final templateRow = await (_database.select(
+        _database.shoppingLists,
+      )..where((table) => table.id.equals(templateId))).getSingleOrNull();
+      if (templateRow == null) {
+        throw const ShoppingListNotFoundException();
+      }
+      if (templateRow.deletedAt != null) {
+        throw const ShoppingListDeletedException();
+      }
+      if (!templateRow.isTemplate) {
+        throw const ShoppingListNotTemplateException();
+      }
+
+      final templateItems =
+          await (_database.select(_database.shoppingListItems)
+                ..where((table) => table.listId.equals(templateId))
+                ..orderBy([
+                  (table) => OrderingTerm.asc(table.createdAt),
+                  (table) => OrderingTerm.asc(table.id),
+                ]))
+              .get();
+
+      final newListId = newUuidV4();
+      final timestamp = _now().toUtc();
+
+      await _database
+          .into(_database.shoppingLists)
+          .insert(
+            ShoppingListsCompanion.insert(
+              id: newListId,
+              name: templateRow.name,
+              status: ShoppingListStatus.open.wireValue,
+              isTemplate: const Value(false),
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            ),
+          );
+
+      await _syncQueue.enqueueUpsert(
+        entity: shoppingListSyncEntity,
+        id: newListId,
+        payload: shoppingListUpsertPayload(
+          name: templateRow.name,
+          isTemplate: false,
+        ),
+      );
+
+      for (final sourceItem in templateItems) {
+        final newItemId = newUuidV4();
+        await _database
+            .into(_database.shoppingListItems)
+            .insert(
+              ShoppingListItemsCompanion.insert(
+                id: newItemId,
+                listId: newListId,
+                productId: sourceItem.productId,
+                quantity: sourceItem.quantity,
+                status: ShoppingItemStatus.pending.wireValue,
+                createdAt: timestamp,
+                updatedAt: timestamp,
+              ),
+            );
+
+        await _syncQueue.enqueueUpsert(
+          entity: shoppingListItemSyncEntity,
+          id: newItemId,
+          payload: shoppingListItemUpsertPayload(
+            listId: newListId,
+            productId: sourceItem.productId,
+            quantity: sourceItem.quantity,
+          ),
+        );
+      }
+
+      return ShoppingList(
+        id: newListId,
+        name: templateRow.name,
+        status: ShoppingListStatus.open,
+        isTemplate: false,
         createdAt: timestamp,
         updatedAt: timestamp,
       );
@@ -281,13 +398,17 @@ class DriftShoppingRepository implements ShoppingRepository {
       await _syncQueue.enqueueUpsert(
         entity: shoppingListSyncEntity,
         id: listId,
-        payload: shoppingListUpsertPayload(name: normalizedName),
+        payload: shoppingListUpsertPayload(
+          name: normalizedName,
+          isTemplate: existing.isTemplate,
+        ),
       );
 
       return ShoppingList(
         id: existing.id,
         name: normalizedName,
         status: ShoppingListStatus.fromWire(existing.status),
+        isTemplate: existing.isTemplate,
         closedAt: existing.closedAt?.toUtc(),
         expenseId: existing.expenseId,
         deletedAt: existing.deletedAt?.toUtc(),
@@ -565,6 +686,9 @@ class DriftShoppingRepository implements ShoppingRepository {
       }
       if (listRow.deletedAt != null) {
         throw const ShoppingListDeletedException();
+      }
+      if (listRow.isTemplate) {
+        throw const ShoppingTemplateCannotBeClosedException();
       }
       if (ShoppingListStatus.fromWire(listRow.status) ==
           ShoppingListStatus.closed) {

@@ -42,6 +42,7 @@ class ShoppingListDetailScreen extends ConsumerStatefulWidget {
       isStale: false,
     ),
     this.todayCaracas,
+    this.onOpenList,
     this.onOpenRates,
     this.onRefresh,
   });
@@ -50,9 +51,11 @@ class ShoppingListDetailScreen extends ConsumerStatefulWidget {
   static const renameButtonKey = Key('shopping_list_rename_button');
   static const goToStoreButtonKey = Key('shopping_go_to_store_button');
   static const finishShoppingButtonKey = Key('shopping_finish_button');
+  static const newPurchaseButtonKey = Key('shopping_new_purchase_button');
   static const summaryBarKey = Key('shopping_summary_bar');
   static const sellUsdtCardKey = Key('shopping_sell_usdt_card');
   static const closedBannerKey = Key('shopping_closed_banner');
+  static const templateBannerKey = Key('shopping_template_banner');
 
   static Key itemKey(String itemId) => ShoppingItemRowKeys.item(itemId);
   static Key decrementButtonKey(String itemId) =>
@@ -81,6 +84,7 @@ class ShoppingListDetailScreen extends ConsumerStatefulWidget {
   final ShoppingExpenseGateway? expenseGateway;
   final ShoppingRatesSnapshot rates;
   final DateTime? todayCaracas;
+  final ValueChanged<ShoppingList>? onOpenList;
   final VoidCallback? onOpenRates;
   final Future<void> Function()? onRefresh;
 
@@ -95,6 +99,7 @@ class _ShoppingListDetailScreenState
   static void _noopOpenRates() {}
 
   bool _isBuyMode = false;
+  bool _isStartingPurchase = false;
   String? _editingItemId;
   String? _savingItemId;
   final Map<String, ShoppingPriceRef> _previousPricesByItemId = {};
@@ -313,6 +318,32 @@ class _ShoppingListDetailScreenState
     }
   }
 
+  Future<void> _startPurchaseFromTemplate(ShoppingList template) async {
+    if (_isStartingPurchase) return;
+    setState(() => _isStartingPurchase = true);
+    try {
+      final created = await widget.repository.startPurchaseFromTemplate(
+        templateId: template.id,
+      );
+      if (!mounted) return;
+      setState(() => _isStartingPurchase = false);
+      widget.onOpenList?.call(created);
+    } on BusinessRuleException catch (exception) {
+      if (mounted) setState(() => _isStartingPurchase = false);
+      _showErrorSnackBar(mapShoppingError(exception));
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'shopping list detail screen',
+        ),
+      );
+      if (mounted) setState(() => _isStartingPurchase = false);
+      _showErrorSnackBar('Could not start purchase. Try again.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final listArgs = (repository: widget.repository, listId: widget.listId);
@@ -408,7 +439,8 @@ class _ShoppingListDetailScreenState
           if (!isInitialLoading &&
               !hasError &&
               list != null &&
-              list.status == ShoppingListStatus.open)
+              list.status == ShoppingListStatus.open &&
+              !list.isTemplate)
             ShoppingSummaryBar(
               key: ShoppingListDetailScreen.summaryBarKey,
               totals: totals,
@@ -421,6 +453,12 @@ class _ShoppingListDetailScreenState
                   ShoppingListDetailScreen.finishShoppingButtonKey,
               onGoToStore: () => setState(() => _isBuyMode = true),
               onFinishShopping: () => _openCloseListSheet(list, visibleItems),
+            ),
+          if (!isInitialLoading && !hasError && list != null && list.isTemplate)
+            _TemplateActionBar(
+              buttonKey: ShoppingListDetailScreen.newPurchaseButtonKey,
+              isStarting: _isStartingPurchase,
+              onNewPurchase: () => _startPurchaseFromTemplate(list),
             ),
         ],
       ),
@@ -450,7 +488,9 @@ class _ShoppingListDetailScreenState
       return const _DetailMessageState(message: 'Shopping list not found.');
     }
 
-    final isClosed = list.status == ShoppingListStatus.closed;
+    final isTemplate = list.isTemplate;
+    final isClosed = !isTemplate && list.status == ShoppingListStatus.closed;
+    final effectiveBuyMode = !isTemplate && !isClosed && _isBuyMode;
     final pendingItems = visibleItems
         .where((item) => item.status == ShoppingItemStatus.pending)
         .toList();
@@ -462,7 +502,8 @@ class _ShoppingListDetailScreenState
     final todayCaracas =
         widget.todayCaracas ?? caracasShoppingDate(DateTime.now());
     final rateDateNote = widget.rates.olderRateDateNote(todayCaracas);
-    final headerCountText = (isClosed || _isBuyMode || boughtItems.isNotEmpty)
+    final headerCountText =
+        (!isTemplate && (isClosed || effectiveBuyMode || boughtItems.isNotEmpty))
         ? '${boughtItems.length} of ${visibleItems.length} bought'
         : formatItemCount(pendingItems.length);
 
@@ -484,6 +525,12 @@ class _ShoppingListDetailScreenState
             onTap: widget.onOpenRates ?? _noopOpenRates,
           ),
         ),
+        if (isTemplate) ...[
+          const SizedBox(height: 12),
+          const _TemplateBanner(
+            key: ShoppingListDetailScreen.templateBannerKey,
+          ),
+        ],
         if (isClosed) ...[
           const SizedBox(height: 12),
           _ClosedListBanner(
@@ -526,12 +573,13 @@ class _ShoppingListDetailScreenState
                   PendingShoppingItemRow(
                     item: pendingItems[i],
                     product: productsById[pendingItems[i].productId],
-                    isBuyMode: !isClosed && _isBuyMode,
+                    isBuyMode: effectiveBuyMode,
                     readOnly: isClosed,
                     isConfirmingPrice:
-                        !isClosed && _editingItemId == pendingItems[i].id,
+                        effectiveBuyMode &&
+                        _editingItemId == pendingItems[i].id,
                     isSavingPrice:
-                        !isClosed && _savingItemId == pendingItems[i].id,
+                        effectiveBuyMode && _savingItemId == pendingItems[i].id,
                     rateDateNote: rateDateNote,
                     onToggleBuy: () => _startBuyOrCorrect(pendingItems[i]),
                     onConfirmPrice: (price, currency) => _confirmBuyPrice(
@@ -628,12 +676,98 @@ class _ShoppingListDetailScreenState
           key: ShoppingListDetailScreen.sellUsdtCardKey,
           totals: totals,
           rates: widget.rates,
-          isBuyMode: isClosed || _isBuyMode,
+          isBuyMode: isClosed || effectiveBuyMode,
           boughtCount: boughtItems.length,
           todayCaracas: todayCaracas,
           onOpenRates: widget.onOpenRates,
         ),
       ],
+    );
+  }
+}
+
+class _TemplateBanner extends StatelessWidget {
+  const _TemplateBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.ahorraColors;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: colors.surfaceHigh,
+        borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
+        border: Border.all(color: colors.outlineDivider),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.bookmark_outline,
+              size: 20,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Store template · Start a new purchase to shop from a copy.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TemplateActionBar extends StatelessWidget {
+  const _TemplateActionBar({
+    required this.buttonKey,
+    required this.isStarting,
+    required this.onNewPurchase,
+  });
+
+  final Key buttonKey;
+  final bool isStarting;
+  final VoidCallback onNewPurchase;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.ahorraColors;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceHigh,
+        border: Border(top: BorderSide(color: colors.outlineDivider)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: buttonKey,
+              onPressed: isStarting ? null : onNewPurchase,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AhorraTheme.cardRadius),
+                ),
+              ),
+              icon: const Icon(Icons.shopping_cart_outlined),
+              label: const Text('New purchase'),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

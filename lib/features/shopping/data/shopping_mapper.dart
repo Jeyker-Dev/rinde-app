@@ -54,6 +54,7 @@ ShoppingList shoppingListFromRow(ShoppingListRow row) {
     id: row.id,
     name: row.name,
     status: ShoppingListStatus.fromWire(row.status),
+    isTemplate: row.isTemplate,
     closedAt: row.closedAt?.toUtc(),
     expenseId: row.expenseId,
     deletedAt: row.deletedAt?.toUtc(),
@@ -108,8 +109,11 @@ Map<String, dynamic> productUpsertPayload({
 }
 
 /// Builds the JSON payload expected by `PUT /shopping/lists/{id}`.
-Map<String, dynamic> shoppingListUpsertPayload({required String name}) {
-  return {'name': name};
+Map<String, dynamic> shoppingListUpsertPayload({
+  required String name,
+  bool isTemplate = false,
+}) {
+  return {'name': name, 'is_template': isTemplate};
 }
 
 /// Builds the JSON payload expected by

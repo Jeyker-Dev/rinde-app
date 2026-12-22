@@ -3620,6 +3620,21 @@ class $ShoppingListsTable extends ShoppingLists
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isTemplateMeta = const VerificationMeta(
+    'isTemplate',
+  );
+  @override
+  late final GeneratedColumn<bool> isTemplate = GeneratedColumn<bool>(
+    'is_template',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_template" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _closedAtMeta = const VerificationMeta(
     'closedAt',
   );
@@ -3680,6 +3695,7 @@ class $ShoppingListsTable extends ShoppingLists
     id,
     name,
     status,
+    isTemplate,
     closedAt,
     expenseId,
     deletedAt,
@@ -3718,6 +3734,12 @@ class $ShoppingListsTable extends ShoppingLists
       );
     } else if (isInserting) {
       context.missing(_statusMeta);
+    }
+    if (data.containsKey('is_template')) {
+      context.handle(
+        _isTemplateMeta,
+        isTemplate.isAcceptableOrUnknown(data['is_template']!, _isTemplateMeta),
+      );
     }
     if (data.containsKey('closed_at')) {
       context.handle(
@@ -3774,6 +3796,10 @@ class $ShoppingListsTable extends ShoppingLists
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      isTemplate: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_template'],
+      )!,
       closedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}closed_at'],
@@ -3809,6 +3835,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
 
   /// `open` or `closed`, as the API spells it.
   final String status;
+  final bool isTemplate;
   final DateTime? closedAt;
   final String? expenseId;
   final DateTime? deletedAt;
@@ -3818,6 +3845,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
     required this.id,
     required this.name,
     required this.status,
+    required this.isTemplate,
     this.closedAt,
     this.expenseId,
     this.deletedAt,
@@ -3830,6 +3858,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
     map['id'] = Variable<String>(id);
     map['name'] = Variable<String>(name);
     map['status'] = Variable<String>(status);
+    map['is_template'] = Variable<bool>(isTemplate);
     if (!nullToAbsent || closedAt != null) {
       map['closed_at'] = Variable<DateTime>(closedAt);
     }
@@ -3849,6 +3878,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
       id: Value(id),
       name: Value(name),
       status: Value(status),
+      isTemplate: Value(isTemplate),
       closedAt: closedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(closedAt),
@@ -3872,6 +3902,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
       id: serializer.fromJson<String>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       status: serializer.fromJson<String>(json['status']),
+      isTemplate: serializer.fromJson<bool>(json['isTemplate']),
       closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
       expenseId: serializer.fromJson<String?>(json['expenseId']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
@@ -3886,6 +3917,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
       'id': serializer.toJson<String>(id),
       'name': serializer.toJson<String>(name),
       'status': serializer.toJson<String>(status),
+      'isTemplate': serializer.toJson<bool>(isTemplate),
       'closedAt': serializer.toJson<DateTime?>(closedAt),
       'expenseId': serializer.toJson<String?>(expenseId),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
@@ -3898,6 +3930,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
     String? id,
     String? name,
     String? status,
+    bool? isTemplate,
     Value<DateTime?> closedAt = const Value.absent(),
     Value<String?> expenseId = const Value.absent(),
     Value<DateTime?> deletedAt = const Value.absent(),
@@ -3907,6 +3940,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
     id: id ?? this.id,
     name: name ?? this.name,
     status: status ?? this.status,
+    isTemplate: isTemplate ?? this.isTemplate,
     closedAt: closedAt.present ? closedAt.value : this.closedAt,
     expenseId: expenseId.present ? expenseId.value : this.expenseId,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -3918,6 +3952,9 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       status: data.status.present ? data.status.value : this.status,
+      isTemplate: data.isTemplate.present
+          ? data.isTemplate.value
+          : this.isTemplate,
       closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
       expenseId: data.expenseId.present ? data.expenseId.value : this.expenseId,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -3932,6 +3969,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('status: $status, ')
+          ..write('isTemplate: $isTemplate, ')
           ..write('closedAt: $closedAt, ')
           ..write('expenseId: $expenseId, ')
           ..write('deletedAt: $deletedAt, ')
@@ -3946,6 +3984,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
     id,
     name,
     status,
+    isTemplate,
     closedAt,
     expenseId,
     deletedAt,
@@ -3959,6 +3998,7 @@ class ShoppingListRow extends DataClass implements Insertable<ShoppingListRow> {
           other.id == this.id &&
           other.name == this.name &&
           other.status == this.status &&
+          other.isTemplate == this.isTemplate &&
           other.closedAt == this.closedAt &&
           other.expenseId == this.expenseId &&
           other.deletedAt == this.deletedAt &&
@@ -3970,6 +4010,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
   final Value<String> id;
   final Value<String> name;
   final Value<String> status;
+  final Value<bool> isTemplate;
   final Value<DateTime?> closedAt;
   final Value<String?> expenseId;
   final Value<DateTime?> deletedAt;
@@ -3980,6 +4021,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.status = const Value.absent(),
+    this.isTemplate = const Value.absent(),
     this.closedAt = const Value.absent(),
     this.expenseId = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -3991,6 +4033,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
     required String id,
     required String name,
     required String status,
+    this.isTemplate = const Value.absent(),
     this.closedAt = const Value.absent(),
     this.expenseId = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -4006,6 +4049,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
     Expression<String>? id,
     Expression<String>? name,
     Expression<String>? status,
+    Expression<bool>? isTemplate,
     Expression<DateTime>? closedAt,
     Expression<String>? expenseId,
     Expression<DateTime>? deletedAt,
@@ -4017,6 +4061,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (status != null) 'status': status,
+      if (isTemplate != null) 'is_template': isTemplate,
       if (closedAt != null) 'closed_at': closedAt,
       if (expenseId != null) 'expense_id': expenseId,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -4030,6 +4075,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
     Value<String>? id,
     Value<String>? name,
     Value<String>? status,
+    Value<bool>? isTemplate,
     Value<DateTime?>? closedAt,
     Value<String?>? expenseId,
     Value<DateTime?>? deletedAt,
@@ -4041,6 +4087,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
       id: id ?? this.id,
       name: name ?? this.name,
       status: status ?? this.status,
+      isTemplate: isTemplate ?? this.isTemplate,
       closedAt: closedAt ?? this.closedAt,
       expenseId: expenseId ?? this.expenseId,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -4061,6 +4108,9 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
+    }
+    if (isTemplate.present) {
+      map['is_template'] = Variable<bool>(isTemplate.value);
     }
     if (closedAt.present) {
       map['closed_at'] = Variable<DateTime>(closedAt.value);
@@ -4089,6 +4139,7 @@ class ShoppingListsCompanion extends UpdateCompanion<ShoppingListRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('status: $status, ')
+          ..write('isTemplate: $isTemplate, ')
           ..write('closedAt: $closedAt, ')
           ..write('expenseId: $expenseId, ')
           ..write('deletedAt: $deletedAt, ')
@@ -5778,10 +5829,10 @@ class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
   final String entity;
   final String entityId;
 
-  /// `upsert` (PUT) or `delete` (DELETE).
+  /// `upsert` (PUT), `delete` (DELETE), or `action:<name>` (POST).
   final String operation;
 
-  /// JSON request body for `upsert`; `{}` for `delete`.
+  /// JSON request body for `upsert` and actions; `{}` or path context for `delete`.
   final String payload;
   final int attempts;
 
@@ -8795,6 +8846,7 @@ typedef $$ShoppingListsTableCreateCompanionBuilder =
       required String id,
       required String name,
       required String status,
+      Value<bool> isTemplate,
       Value<DateTime?> closedAt,
       Value<String?> expenseId,
       Value<DateTime?> deletedAt,
@@ -8807,6 +8859,7 @@ typedef $$ShoppingListsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> name,
       Value<String> status,
+      Value<bool> isTemplate,
       Value<DateTime?> closedAt,
       Value<String?> expenseId,
       Value<DateTime?> deletedAt,
@@ -8867,6 +8920,11 @@ class $$ShoppingListsTableFilterComposer
 
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isTemplate => $composableBuilder(
+    column: $table.isTemplate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8945,6 +9003,11 @@ class $$ShoppingListsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isTemplate => $composableBuilder(
+    column: $table.isTemplate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get closedAt => $composableBuilder(
     column: $table.closedAt,
     builder: (column) => ColumnOrderings(column),
@@ -8988,6 +9051,11 @@ class $$ShoppingListsTableAnnotationComposer
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<bool> get isTemplate => $composableBuilder(
+    column: $table.isTemplate,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get closedAt =>
       $composableBuilder(column: $table.closedAt, builder: (column) => column);
@@ -9062,6 +9130,7 @@ class $$ShoppingListsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<bool> isTemplate = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
                 Value<String?> expenseId = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -9072,6 +9141,7 @@ class $$ShoppingListsTableTableManager
                 id: id,
                 name: name,
                 status: status,
+                isTemplate: isTemplate,
                 closedAt: closedAt,
                 expenseId: expenseId,
                 deletedAt: deletedAt,
@@ -9084,6 +9154,7 @@ class $$ShoppingListsTableTableManager
                 required String id,
                 required String name,
                 required String status,
+                Value<bool> isTemplate = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
                 Value<String?> expenseId = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -9094,6 +9165,7 @@ class $$ShoppingListsTableTableManager
                 id: id,
                 name: name,
                 status: status,
+                isTemplate: isTemplate,
                 closedAt: closedAt,
                 expenseId: expenseId,
                 deletedAt: deletedAt,

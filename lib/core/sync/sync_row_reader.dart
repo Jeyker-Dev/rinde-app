@@ -45,6 +45,16 @@ String? readOptionalString(Map<String, dynamic> row, String key) {
   return raw;
 }
 
+/// Reads an optional nullable boolean field from a sync JSON [row].
+bool? readOptionalBool(Map<String, dynamic> row, String key) {
+  final raw = row[key];
+  if (raw == null) return null;
+  if (raw is! bool) {
+    throw FormatException('Expected bool or null for "$key".');
+  }
+  return raw;
+}
+
 /// Reads a required decimal text field from a sync JSON [row].
 Decimal readRequiredDecimal(Map<String, dynamic> row, String key) {
   return Decimal.parse(readRequiredString(row, key));

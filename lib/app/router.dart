@@ -376,6 +376,8 @@ class _ShoppingListDetailContainer extends ConsumerWidget {
       expenseGateway: ref.watch(shoppingExpenseGatewayProvider),
       rates: ref.watch(shoppingRatesProvider),
       todayCaracas: caracasShoppingDate(now),
+      onOpenList: (created) =>
+          context.push(AppRoutes.shoppingListDetailPath(created.id)),
       onOpenRates: () => context.push(AppRoutes.rates),
       onRefresh: ref.watch(syncTriggerProvider),
     );

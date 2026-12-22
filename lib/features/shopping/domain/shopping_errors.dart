@@ -58,6 +58,19 @@ final class ShoppingListDeletedException extends BusinessRuleException {
     : super('Deleted shopping lists cannot be modified.');
 }
 
+/// Thrown when trying to close a store template.
+final class ShoppingTemplateCannotBeClosedException
+    extends BusinessRuleException {
+  const ShoppingTemplateCannotBeClosedException()
+    : super('Templates cannot be closed. Start a new purchase instead.');
+}
+
+/// Thrown when trying to start a purchase from a list that is not a template.
+final class ShoppingListNotTemplateException extends BusinessRuleException {
+  const ShoppingListNotTemplateException()
+    : super('Only store templates can start a new purchase.');
+}
+
 /// Thrown when an item quantity is zero, negative, or rounds to zero at 3 decimals.
 final class InvalidItemQuantityException extends BusinessRuleException {
   const InvalidItemQuantityException()

@@ -82,6 +82,7 @@ class ShoppingListSyncHandler implements SyncEntityHandler {
     final status = ShoppingListStatus.fromWire(
       readRequiredString(row, 'status'),
     );
+    final isTemplate = readOptionalBool(row, 'is_template') ?? false;
     final closedAt = readOptionalTimestamp(row, 'closed_at');
     final expenseId = readOptionalString(row, 'expense_id');
 
@@ -105,6 +106,7 @@ class ShoppingListSyncHandler implements SyncEntityHandler {
             id: readRequiredString(row, 'id'),
             name: readRequiredString(row, 'name'),
             status: status.wireValue,
+            isTemplate: Value(isTemplate),
             closedAt: Value(closedAt),
             expenseId: Value(expenseId),
             deletedAt: Value(readOptionalTimestamp(row, 'deleted_at')),

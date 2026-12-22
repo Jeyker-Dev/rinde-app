@@ -22,6 +22,7 @@ class ShoppingList {
     required this.id,
     required this.name,
     required this.status,
+    this.isTemplate = false,
     this.closedAt,
     this.expenseId,
     this.deletedAt,
@@ -32,6 +33,7 @@ class ShoppingList {
   final String id;
   final String name;
   final ShoppingListStatus status;
+  final bool isTemplate;
   final DateTime? closedAt;
   final String? expenseId;
   final DateTime? deletedAt;
@@ -45,6 +47,7 @@ class ShoppingList {
             id == other.id &&
             name == other.name &&
             status == other.status &&
+            isTemplate == other.isTemplate &&
             closedAt == other.closedAt &&
             expenseId == other.expenseId &&
             deletedAt == other.deletedAt &&
@@ -57,6 +60,7 @@ class ShoppingList {
     id,
     name,
     status,
+    isTemplate,
     closedAt,
     expenseId,
     deletedAt,

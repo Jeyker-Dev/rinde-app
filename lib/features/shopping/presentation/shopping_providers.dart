@@ -115,6 +115,19 @@ final openShoppingListsProvider = StreamProvider.autoDispose
       (ref, repository) => repository.watchOpenLists(),
     );
 
+/// Watches open, non-deleted store templates ordered newest first, then id.
+final shoppingTemplatesProvider = StreamProvider.autoDispose
+    .family<List<ShoppingList>, ShoppingRepository>(
+      (ref, repository) => repository.watchTemplates(),
+    );
+
+/// Watches open, non-deleted non-template shopping lists ordered newest first,
+/// then id.
+final openShoppingPurchasesProvider = StreamProvider.autoDispose
+    .family<List<ShoppingList>, ShoppingRepository>(
+      (ref, repository) => repository.watchOpenPurchases(),
+    );
+
 /// Watches one non-deleted shopping list for the detail screen.
 final shoppingListProvider = StreamProvider.autoDispose
     .family<ShoppingList?, ({ShoppingRepository repository, String listId})>(
@@ -413,6 +426,10 @@ String mapShoppingError(BusinessRuleException exception) {
     ShoppingListNotFoundException() => 'Shopping list not found.',
     ShoppingListClosedException() => 'This shopping list is closed.',
     ShoppingListDeletedException() => 'This shopping list was deleted.',
+    ShoppingTemplateCannotBeClosedException() =>
+      'Templates cannot be closed. Start a new purchase instead.',
+    ShoppingListNotTemplateException() =>
+      'Only store templates can start a new purchase.',
     InvalidProductNameException() =>
       'Product name must be between 1 and 80 characters.',
     InvalidProductPriceException() =>
@@ -456,12 +473,14 @@ typedef ListFormInitArgs = ({String? listId, String initialName});
 class ListFormState {
   const ListFormState({
     required this.nameText,
+    required this.isTemplate,
     required this.nameError,
     required this.status,
     required this.submitError,
   });
 
   final String nameText;
+  final bool isTemplate;
   final String? nameError;
   final ShoppingFormStatus status;
   final String? submitError;
@@ -470,12 +489,14 @@ class ListFormState {
 
   ListFormState copyWith({
     String? nameText,
+    bool? isTemplate,
     String? Function()? nameError,
     ShoppingFormStatus? status,
     String? Function()? submitError,
   }) {
     return ListFormState(
       nameText: nameText ?? this.nameText,
+      isTemplate: isTemplate ?? this.isTemplate,
       nameError: nameError != null ? nameError() : this.nameError,
       status: status ?? this.status,
       submitError: submitError != null ? submitError() : this.submitError,
@@ -493,6 +514,7 @@ class ListFormController extends Notifier<ListFormState> {
   ListFormState build() {
     return ListFormState(
       nameText: _args.initialName,
+      isTemplate: false,
       nameError: null,
       status: ShoppingFormStatus.idle,
       submitError: null,
@@ -503,6 +525,15 @@ class ListFormController extends Notifier<ListFormState> {
     state = state.copyWith(
       nameText: raw,
       nameError: () => null,
+      status: ShoppingFormStatus.idle,
+      submitError: () => null,
+    );
+  }
+
+  void setIsTemplate(bool isTemplate) {
+    if (_args.listId != null) return;
+    state = state.copyWith(
+      isTemplate: isTemplate,
       status: ShoppingFormStatus.idle,
       submitError: () => null,
     );
@@ -531,12 +562,17 @@ class ListFormController extends Notifier<ListFormState> {
     );
 
     try {
-      final saved = _args.listId == null
-          ? await repository.createList(name: normalizedName)
-          : await repository.renameList(
-              listId: _args.listId!,
-              name: normalizedName,
-            );
+      final ShoppingList saved;
+      if (_args.listId != null) {
+        saved = await repository.renameList(
+          listId: _args.listId!,
+          name: normalizedName,
+        );
+      } else if (state.isTemplate) {
+        saved = await repository.createTemplate(name: normalizedName);
+      } else {
+        saved = await repository.createList(name: normalizedName);
+      }
       state = state.copyWith(status: ShoppingFormStatus.success);
       return saved;
     } on BusinessRuleException catch (exception) {

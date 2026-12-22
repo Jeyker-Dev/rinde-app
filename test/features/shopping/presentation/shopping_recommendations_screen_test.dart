@@ -53,6 +53,12 @@ class _StubShoppingRepository implements ShoppingRepository {
   Stream<List<ShoppingList>> watchOpenLists() => Stream.value(const []);
 
   @override
+  Stream<List<ShoppingList>> watchTemplates() => Stream.value(const []);
+
+  @override
+  Stream<List<ShoppingList>> watchOpenPurchases() => Stream.value(const []);
+
+  @override
   Stream<ShoppingList?> watchList(String listId) => Stream.value(null);
 
   @override
@@ -74,6 +80,15 @@ class _StubShoppingRepository implements ShoppingRepository {
   @override
   Future<ShoppingList> createList({required String name}) =>
       throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> createTemplate({required String name}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> startPurchaseFromTemplate({
+    required String templateId,
+  }) => throw UnimplementedError();
 
   @override
   Future<ShoppingList> renameList({

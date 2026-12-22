@@ -824,4 +824,73 @@ void main() {
       expect(await db.select(db.syncOutbox).get(), isEmpty);
     },
   );
+
+  test(
+    'shopping list is_template maps both ways and defaults to false when missing',
+    () async {
+      expect(shoppingListUpsertPayload(name: 'Weekly'), {
+        'name': 'Weekly',
+        'is_template': false,
+      });
+      expect(shoppingListUpsertPayload(name: 'Butcher', isTemplate: true), {
+        'name': 'Butcher',
+        'is_template': true,
+      });
+
+      await listHandler.applyServerRow({
+        'id': 'tpl-1',
+        'name': 'Butcher',
+        'status': 'open',
+        'is_template': true,
+        'closed_at': null,
+        'expense_id': null,
+        'deleted_at': null,
+        'created_at': '2026-12-07T10:05:00Z',
+        'updated_at': '2026-12-07T10:05:00Z',
+      });
+      await listHandler.applyServerRow({
+        'id': 'list-legacy',
+        'name': 'Legacy List',
+        'status': 'open',
+        'closed_at': null,
+        'expense_id': null,
+        'deleted_at': null,
+        'created_at': '2026-12-07T10:06:00Z',
+        'updated_at': '2026-12-07T10:06:00Z',
+      });
+
+      final tplRow = await (db.select(
+        db.shoppingLists,
+      )..where((table) => table.id.equals('tpl-1'))).getSingle();
+      expect(tplRow.isTemplate, isTrue);
+      expect(shoppingListFromRow(tplRow).isTemplate, isTrue);
+
+      final legacyRow = await (db.select(
+        db.shoppingLists,
+      )..where((table) => table.id.equals('list-legacy'))).getSingle();
+      expect(legacyRow.isTemplate, isFalse);
+      expect(shoppingListFromRow(legacyRow).isTemplate, isFalse);
+
+      await expectLater(
+        () => listHandler.applyServerRow({
+          'id': 'list-bad-template',
+          'name': 'Bad',
+          'status': 'open',
+          'is_template': 'yes',
+          'closed_at': null,
+          'expense_id': null,
+          'deleted_at': null,
+          'created_at': '2026-12-07T10:07:00Z',
+          'updated_at': '2026-12-07T10:07:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('is_template'),
+          ),
+        ),
+      );
+    },
+  );
 }

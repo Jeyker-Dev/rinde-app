@@ -48,6 +48,34 @@ class _FakeShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Stream<List<ShoppingList>> watchTemplates() async* {
+    if (listsError != null) {
+      yield* Stream<List<ShoppingList>>.error(listsError!);
+      return;
+    }
+    if (!deferLists) {
+      yield _lists.where((list) => list.isTemplate).toList();
+    }
+    yield* _listsController.stream.map(
+      (all) => all.where((list) => list.isTemplate).toList(),
+    );
+  }
+
+  @override
+  Stream<List<ShoppingList>> watchOpenPurchases() async* {
+    if (listsError != null) {
+      yield* Stream<List<ShoppingList>>.error(listsError!);
+      return;
+    }
+    if (!deferLists) {
+      yield _lists.where((list) => !list.isTemplate).toList();
+    }
+    yield* _listsController.stream.map(
+      (all) => all.where((list) => !list.isTemplate).toList(),
+    );
+  }
+
+  @override
   Stream<ShoppingList?> watchList(String listId) async* {
     for (final list in _lists) {
       if (list.id == listId) {
@@ -91,6 +119,15 @@ class _FakeShoppingRepository implements ShoppingRepository {
   @override
   Future<ShoppingList> createList({required String name}) =>
       throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> createTemplate({required String name}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> startPurchaseFromTemplate({
+    required String templateId,
+  }) => throw UnimplementedError();
 
   @override
   Future<ShoppingList> renameList({
@@ -138,12 +175,17 @@ class _FakeShoppingRepository implements ShoppingRepository {
   }
 }
 
-ShoppingList _list({required String id, required String name}) {
+ShoppingList _list({
+  required String id,
+  required String name,
+  bool isTemplate = false,
+}) {
   final timestamp = DateTime.utc(2026, 12, 8, 12);
   return ShoppingList(
     id: id,
     name: name,
     status: ShoppingListStatus.open,
+    isTemplate: isTemplate,
     createdAt: timestamp,
     updatedAt: timestamp,
   );
@@ -358,7 +400,10 @@ void main() {
         expect(outbox.single.entity, 'shopping_list');
         expect(outbox.single.entityId, storedLists.single.id);
         expect(outbox.single.operation, 'upsert');
-        expect(jsonDecode(outbox.single.payload), {'name': 'Weekend Market'});
+        expect(jsonDecode(outbox.single.payload), {
+          'name': 'Weekend Market',
+          'is_template': false,
+        });
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 10));
@@ -430,6 +475,104 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(openedSuggestions, isTrue);
+    },
+  );
+
+  testWidgets(
+    'shows Templates section above open purchases and opens tapped template detail',
+    (tester) async {
+      final repo = _FakeShoppingRepository(
+        initialLists: [
+          _list(id: 'tpl-1', name: 'Butcher', isTemplate: true),
+          _list(id: 'list-1', name: 'Weekly groceries'),
+        ],
+        initialItemsByList: {
+          'tpl-1': [
+            _item(id: 'i-1', listId: 'tpl-1', productId: 'p-1'),
+            _item(id: 'i-2', listId: 'tpl-1', productId: 'p-2'),
+          ],
+          'list-1': [_item(id: 'i-3', listId: 'list-1', productId: 'p-3')],
+        },
+      );
+      addTearDown(repo.dispose);
+      ShoppingList? opened;
+
+      await tester.pumpWidget(
+        _buildScreen(repository: repo, onOpenList: (list) => opened = list),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Templates'), findsOneWidget);
+      expect(find.text('Open purchases'), findsOneWidget);
+      expect(find.text('Butcher'), findsOneWidget);
+      expect(find.text('Weekly groceries'), findsOneWidget);
+
+      final templatesY = tester.getTopLeft(find.text('Templates')).dy;
+      final butcherY = tester.getTopLeft(find.text('Butcher')).dy;
+      final openPurchasesY = tester.getTopLeft(find.text('Open purchases')).dy;
+      final groceriesY = tester.getTopLeft(find.text('Weekly groceries')).dy;
+      expect(templatesY, lessThan(butcherY));
+      expect(butcherY, lessThan(openPurchasesY));
+      expect(openPurchasesY, lessThan(groceriesY));
+
+      await tester.tap(find.text('Butcher'));
+      await tester.pumpAndSettle();
+      expect(opened?.id, 'tpl-1');
+    },
+  );
+
+  testWidgets(
+    'create sheet defaults to Shopping list and lets user create a Store template',
+    (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final queue = SyncQueue(db);
+      final repository = DriftShoppingRepository(
+        database: db,
+        syncQueue: queue,
+        now: () => DateTime.utc(2026, 12, 8, 12),
+      );
+      addTearDown(db.close);
+      ShoppingList? opened;
+
+      try {
+        await tester.pumpWidget(
+          _buildScreen(
+            repository: repository,
+            onOpenList: (list) => opened = list,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Create list'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Shopping list'), findsOneWidget);
+        expect(find.text('Store template'), findsOneWidget);
+
+        await tester.tap(find.text('Store template'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(ListFormSheet.nameFieldKey),
+          'Butcher',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        expect(opened?.name, 'Butcher');
+        expect(opened?.isTemplate, isTrue);
+
+        final stored = await db.select(db.shoppingLists).getSingle();
+        expect(stored.isTemplate, isTrue);
+
+        final outbox = await db.select(db.syncOutbox).getSingle();
+        expect(jsonDecode(outbox.payload), {
+          'name': 'Butcher',
+          'is_template': true,
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+      }
     },
   );
 }

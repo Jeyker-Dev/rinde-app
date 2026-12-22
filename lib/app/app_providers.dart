@@ -322,6 +322,13 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
   Stream<List<ShoppingList>> watchOpenLists() => _inner.watchOpenLists();
 
   @override
+  Stream<List<ShoppingList>> watchTemplates() => _inner.watchTemplates();
+
+  @override
+  Stream<List<ShoppingList>> watchOpenPurchases() =>
+      _inner.watchOpenPurchases();
+
+  @override
   Stream<ShoppingList?> watchList(String listId) => _inner.watchList(listId);
 
   @override
@@ -359,6 +366,24 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
   @override
   Future<ShoppingList> createList({required String name}) async {
     final created = await _inner.createList(name: name);
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<ShoppingList> createTemplate({required String name}) async {
+    final created = await _inner.createTemplate(name: name);
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<ShoppingList> startPurchaseFromTemplate({
+    required String templateId,
+  }) async {
+    final created = await _inner.startPurchaseFromTemplate(
+      templateId: templateId,
+    );
     unawaited(_onWrite());
     return created;
   }
