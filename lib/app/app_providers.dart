@@ -364,6 +364,31 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Future<Product> updateProduct({
+    required String productId,
+    required String name,
+    required ProductUnit unit,
+  }) async {
+    final updated = await _inner.updateProduct(
+      productId: productId,
+      name: name,
+      unit: unit,
+    );
+    unawaited(_onWrite());
+    return updated;
+  }
+
+  @override
+  Future<ShoppingList> setListKind({
+    required String listId,
+    required bool isTemplate,
+  }) async {
+    final updated = await _inner.setListKind(listId: listId, isTemplate: isTemplate);
+    unawaited(_onWrite());
+    return updated;
+  }
+
+  @override
   Future<ShoppingList> createList({required String name}) async {
     final created = await _inner.createList(name: name);
     unawaited(_onWrite());

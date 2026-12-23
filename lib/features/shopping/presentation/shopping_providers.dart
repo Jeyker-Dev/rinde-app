@@ -445,6 +445,10 @@ String mapShoppingError(BusinessRuleException exception) {
     ProductNameTakenException() => 'A product with this name already exists.',
     ProductNotFoundException() => 'Product not found.',
     ProductArchivedException() => 'Archived products cannot be added.',
+    ListWithBoughtItemsNotTemplateException() =>
+      'Lists with bought items cannot become templates.',
+    ProductUnitLockedException() =>
+      "The unit can't change while this product is in a list or template.",
     InvalidItemQuantityException() => 'Quantity must be greater than zero.',
     InvalidItemQuantityFormatException() =>
       'Enter a valid quantity (up to 3 decimals).',
@@ -466,7 +470,11 @@ String mapShoppingError(BusinessRuleException exception) {
 enum ShoppingFormStatus { idle, saving, error, success }
 
 /// Initialization arguments for [listFormControllerProvider].
-typedef ListFormInitArgs = ({String? listId, String initialName});
+typedef ListFormInitArgs = ({
+  String? listId,
+  String initialName,
+  bool initialIsTemplate,
+});
 
 /// Immutable form state for creating or renaming a shopping list.
 @immutable
@@ -514,7 +522,7 @@ class ListFormController extends Notifier<ListFormState> {
   ListFormState build() {
     return ListFormState(
       nameText: _args.initialName,
-      isTemplate: false,
+      isTemplate: _args.initialIsTemplate,
       nameError: null,
       status: ShoppingFormStatus.idle,
       submitError: null,
@@ -531,12 +539,27 @@ class ListFormController extends Notifier<ListFormState> {
   }
 
   void setIsTemplate(bool isTemplate) {
-    if (_args.listId != null) return;
     state = state.copyWith(
       isTemplate: isTemplate,
       status: ShoppingFormStatus.idle,
       submitError: () => null,
     );
+  }
+
+  /// Changes the kind first so a rejected kind change leaves the name intact.
+  Future<ShoppingList> _saveExistingList(
+    ShoppingRepository repository,
+    String normalizedName,
+  ) async {
+    final listId = _args.listId!;
+    var saved = await repository.setListKind(
+      listId: listId,
+      isTemplate: state.isTemplate,
+    );
+    if (saved.name != normalizedName) {
+      saved = await repository.renameList(listId: listId, name: normalizedName);
+    }
+    return saved;
   }
 
   /// Validates and saves the list through [repository].
@@ -564,10 +587,7 @@ class ListFormController extends Notifier<ListFormState> {
     try {
       final ShoppingList saved;
       if (_args.listId != null) {
-        saved = await repository.renameList(
-          listId: _args.listId!,
-          name: normalizedName,
-        );
+        saved = await _saveExistingList(repository, normalizedName);
       } else if (state.isTemplate) {
         saved = await repository.createTemplate(name: normalizedName);
       } else {

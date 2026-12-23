@@ -18,6 +18,7 @@ import 'package:ahorra_app/features/shopping/domain/shopping_totals.dart';
 import 'package:ahorra_app/features/shopping/presentation/add_product_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/close_list_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/edit_quantity_sheet.dart';
+import 'package:ahorra_app/features/shopping/presentation/edit_product_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/list_form_sheet.dart';
 import 'package:ahorra_app/features/shopping/presentation/sell_usdt_card.dart';
 import 'package:ahorra_app/features/shopping/presentation/shopping_item_row.dart';
@@ -611,6 +612,15 @@ class _ShoppingListDetailScreenState
                       repository: widget.repository,
                     ),
                     onRemove: () => _scheduleRemoveItem(pendingItems[i]),
+                    onEditProduct:
+                        isClosed ||
+                            productsById[pendingItems[i].productId] == null
+                        ? null
+                        : () => showEditProductSheet(
+                            context: context,
+                            product: productsById[pendingItems[i].productId]!,
+                            repository: widget.repository,
+                          ),
                   ),
                 ],
               ],

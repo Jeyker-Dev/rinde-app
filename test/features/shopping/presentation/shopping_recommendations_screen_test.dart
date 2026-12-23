@@ -78,6 +78,19 @@ class _StubShoppingRepository implements ShoppingRepository {
   }) => throw UnimplementedError();
 
   @override
+  Future<Product> updateProduct({
+    required String productId,
+    required String name,
+    required ProductUnit unit,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> setListKind({
+    required String listId,
+    required bool isTemplate,
+  }) => throw UnimplementedError();
+
+  @override
   Future<ShoppingList> createList({required String name}) =>
       throw UnimplementedError();
 

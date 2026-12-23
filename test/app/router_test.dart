@@ -326,6 +326,19 @@ class _RouterFakeShoppingRepository implements ShoppingRepository {
   }) => throw UnimplementedError();
 
   @override
+  Future<Product> updateProduct({
+    required String productId,
+    required String name,
+    required ProductUnit unit,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> setListKind({
+    required String listId,
+    required bool isTemplate,
+  }) => throw UnimplementedError();
+
+  @override
   Future<ShoppingList> createList({required String name}) async {
     final now = DateTime.utc(2026, 11, 25);
     final created = ShoppingList(

@@ -376,6 +376,55 @@ class DriftShoppingRepository implements ShoppingRepository {
   }
 
   @override
+  Future<ShoppingList> setListKind({
+    required String listId,
+    required bool isTemplate,
+  }) async {
+    return _database.transaction(() async {
+      final existing = await _requireOpenList(listId);
+      if (existing.isTemplate == isTemplate) {
+        return shoppingListFromRow(existing);
+      }
+
+      if (isTemplate) {
+        final boughtItems =
+            await (_database.select(_database.shoppingListItems)..where(
+                  (table) =>
+                      table.listId.equals(listId) &
+                      table.status.equals(ShoppingItemStatus.bought.wireValue),
+                ))
+                .get();
+        if (boughtItems.isNotEmpty) {
+          throw const ListWithBoughtItemsNotTemplateException();
+        }
+      }
+
+      final timestamp = _now().toUtc();
+      await (_database.update(
+        _database.shoppingLists,
+      )..where((table) => table.id.equals(listId))).write(
+        ShoppingListsCompanion(
+          isTemplate: Value(isTemplate),
+          updatedAt: Value(timestamp),
+        ),
+      );
+
+      await _syncQueue.enqueueUpsert(
+        entity: shoppingListSyncEntity,
+        id: listId,
+        payload: shoppingListUpsertPayload(
+          name: existing.name,
+          isTemplate: isTemplate,
+        ),
+      );
+
+      return shoppingListFromRow(
+        existing.copyWith(isTemplate: isTemplate, updatedAt: timestamp),
+      );
+    });
+  }
+
+  @override
   Future<ShoppingList> renameList({
     required String listId,
     required String name,
@@ -757,10 +806,85 @@ class DriftShoppingRepository implements ShoppingRepository {
     });
   }
 
-  Future<void> _ensureProductNameAvailable(String normalizedName) async {
+  @override
+  Future<Product> updateProduct({
+    required String productId,
+    required String name,
+    required ProductUnit unit,
+  }) async {
+    final normalizedName = normalizeProductName(name);
+
+    return _database.transaction(() async {
+      final existing = await _requireProduct(productId);
+      if (existing.archivedAt != null) {
+        throw const ProductArchivedException();
+      }
+      await _ensureProductNameAvailable(
+        normalizedName,
+        exceptProductId: productId,
+      );
+
+      final unitChanged = existing.unit != unit.wireValue;
+      if (unitChanged && await _productIsInActiveList(productId)) {
+        throw const ProductUnitLockedException();
+      }
+
+      await (_database.update(
+        _database.products,
+      )..where((table) => table.id.equals(productId))).write(
+        ProductsCompanion(
+          name: Value(normalizedName),
+          unit: Value(unit.wireValue),
+          updatedAt: Value(_now().toUtc()),
+        ),
+      );
+
+      final updated = await _requireProduct(productId);
+      await _syncQueue.enqueueUpsert(
+        entity: productSyncEntity,
+        id: productId,
+        payload: productUpsertPayload(
+          name: updated.name,
+          unit: ProductUnit.fromWire(updated.unit),
+          lastPrice: updated.lastPrice,
+          currency: updated.lastPriceCurrency == null
+              ? null
+              : ShoppingCurrency.fromWire(updated.lastPriceCurrency!),
+        ),
+      );
+
+      return productFromRow(updated);
+    });
+  }
+
+  Future<bool> _productIsInActiveList(String productId) async {
+    final query =
+        _database.select(_database.shoppingListItems).join([
+          innerJoin(
+            _database.shoppingLists,
+            _database.shoppingLists.id.equalsExp(
+              _database.shoppingListItems.listId,
+            ),
+          ),
+        ])..where(
+          _database.shoppingListItems.productId.equals(productId) &
+              _database.shoppingLists.deletedAt.isNull(),
+        );
+
+    final rows = await query.get();
+    return rows.isNotEmpty;
+  }
+
+  Future<void> _ensureProductNameAvailable(
+    String normalizedName, {
+    String? exceptProductId,
+  }) async {
     final lowerName = normalizedName.toLowerCase();
     final existing = await _database.select(_database.products).get();
-    if (existing.any((row) => row.name.toLowerCase() == lowerName)) {
+    final taken = existing.any(
+      (row) => row.id != exceptProductId && row.name.toLowerCase() == lowerName,
+    );
+    if (taken) {
       throw const ProductNameTakenException();
     }
   }

@@ -57,6 +57,7 @@ class PendingShoppingItemRow extends StatelessWidget {
     required this.onDecrement,
     required this.onEditQuantity,
     required this.onRemove,
+    this.onEditProduct,
     this.rateDateNote,
     this.readOnly = false,
   });
@@ -74,6 +75,7 @@ class PendingShoppingItemRow extends StatelessWidget {
   final VoidCallback? onDecrement;
   final VoidCallback onEditQuantity;
   final VoidCallback onRemove;
+  final VoidCallback? onEditProduct;
   final String? rateDateNote;
   final bool readOnly;
 
@@ -91,7 +93,11 @@ class PendingShoppingItemRow extends StatelessWidget {
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(productName, style: theme.textTheme.titleMedium),
+        _ProductNameTarget(
+          productName: productName,
+          style: theme.textTheme.titleMedium,
+          onTap: onEditProduct,
+        ),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
@@ -835,5 +841,26 @@ class _QuantityStepper extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Product name that opens the product editor when [onTap] is set.
+class _ProductNameTarget extends StatelessWidget {
+  const _ProductNameTarget({
+    required this.productName,
+    required this.style,
+    required this.onTap,
+  });
+
+  final String productName;
+  final TextStyle? style;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final nameText = Text(productName, style: style);
+    if (onTap == null) return nameText;
+
+    return InkWell(onTap: onTap, child: nameText);
   }
 }

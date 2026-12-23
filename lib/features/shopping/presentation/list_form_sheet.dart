@@ -50,6 +50,7 @@ class _ListFormSheetState extends ConsumerState<ListFormSheet> {
   late final ListFormInitArgs _args = (
     listId: widget.existingList?.id,
     initialName: widget.existingList?.name ?? '',
+    initialIsTemplate: widget.existingList?.isTemplate ?? false,
   );
 
   @override
@@ -90,7 +91,7 @@ class _ListFormSheetState extends ConsumerState<ListFormSheet> {
     final controller = ref.read(listFormControllerProvider(_args).notifier);
     final theme = Theme.of(context);
     final isCreate = widget.existingList == null;
-    final title = isCreate ? 'Create list' : 'Rename list';
+    final title = isCreate ? 'Create list' : 'Edit list';
 
     return ShoppingSheetLayout(
       primaryLabel: 'Save',
@@ -102,35 +103,33 @@ class _ListFormSheetState extends ConsumerState<ListFormSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: theme.textTheme.titleLarge),
-          if (isCreate) ...[
-            const SizedBox(height: 16),
-            Text('Type', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  key: ListFormSheet.shoppingListTypeKey,
-                  label: const Text('Shopping list'),
-                  selected: !state.isTemplate,
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  onSelected: state.isSaving
-                      ? null
-                      : (_) => controller.setIsTemplate(false),
-                ),
-                ChoiceChip(
-                  key: ListFormSheet.storeTemplateTypeKey,
-                  label: const Text('Store template'),
-                  selected: state.isTemplate,
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  onSelected: state.isSaving
-                      ? null
-                      : (_) => controller.setIsTemplate(true),
-                ),
-              ],
-            ),
-          ],
+          const SizedBox(height: 16),
+          Text('Type', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                key: ListFormSheet.shoppingListTypeKey,
+                label: const Text('Shopping list'),
+                selected: !state.isTemplate,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                onSelected: state.isSaving
+                    ? null
+                    : (_) => controller.setIsTemplate(false),
+              ),
+              ChoiceChip(
+                key: ListFormSheet.storeTemplateTypeKey,
+                label: const Text('Store template'),
+                selected: state.isTemplate,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                onSelected: state.isSaving
+                    ? null
+                    : (_) => controller.setIsTemplate(true),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           Text('List name', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),

@@ -128,19 +128,6 @@ class ShoppingScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
         ],
-        if (templates.isNotEmpty) ...[
-          Text('Templates', style: sectionStyle),
-          const SizedBox(height: 8),
-          for (var i = 0; i < templates.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            _ShoppingListCard(
-              list: templates[i],
-              repository: repository,
-              onTap: () => onOpenList(templates[i]),
-            ),
-          ],
-          if (purchases.isNotEmpty) const SizedBox(height: 20),
-        ],
         if (purchases.isNotEmpty) ...[
           if (templates.isNotEmpty) ...[
             Text('Open purchases', style: sectionStyle),
@@ -152,6 +139,19 @@ class ShoppingScreen extends ConsumerWidget {
               list: purchases[i],
               repository: repository,
               onTap: () => onOpenList(purchases[i]),
+            ),
+          ],
+        ],
+        if (templates.isNotEmpty) ...[
+          if (purchases.isNotEmpty) const SizedBox(height: 20),
+          Text('Templates', style: sectionStyle),
+          const SizedBox(height: 8),
+          for (var i = 0; i < templates.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _ShoppingListCard(
+              list: templates[i],
+              repository: repository,
+              onTap: () => onOpenList(templates[i]),
             ),
           ],
         ],

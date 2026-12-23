@@ -117,6 +117,19 @@ class _FakeShoppingRepository implements ShoppingRepository {
   }) => throw UnimplementedError();
 
   @override
+  Future<Product> updateProduct({
+    required String productId,
+    required String name,
+    required ProductUnit unit,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShoppingList> setListKind({
+    required String listId,
+    required bool isTemplate,
+  }) => throw UnimplementedError();
+
+  @override
   Future<ShoppingList> createList({required String name}) =>
       throw UnimplementedError();
 
@@ -479,7 +492,7 @@ void main() {
   );
 
   testWidgets(
-    'shows Templates section above open purchases and opens tapped template detail',
+    'shows open purchases above Templates and opens tapped template detail',
     (tester) async {
       final repo = _FakeShoppingRepository(
         initialLists: [
@@ -511,9 +524,9 @@ void main() {
       final butcherY = tester.getTopLeft(find.text('Butcher')).dy;
       final openPurchasesY = tester.getTopLeft(find.text('Open purchases')).dy;
       final groceriesY = tester.getTopLeft(find.text('Weekly groceries')).dy;
-      expect(templatesY, lessThan(butcherY));
-      expect(butcherY, lessThan(openPurchasesY));
       expect(openPurchasesY, lessThan(groceriesY));
+      expect(groceriesY, lessThan(templatesY));
+      expect(templatesY, lessThan(butcherY));
 
       await tester.tap(find.text('Butcher'));
       await tester.pumpAndSettle();

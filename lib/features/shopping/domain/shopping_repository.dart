@@ -42,6 +42,15 @@ abstract interface class ShoppingRepository {
     ShoppingCurrency? lastPriceCurrency,
   });
 
+  /// Renames a catalog product and optionally changes its unit, queuing its
+  /// sync upsert. Throws [ProductUnitLockedException] when the unit would
+  /// change while the product is in a non-deleted list or template.
+  Future<Product> updateProduct({
+    required String productId,
+    required String name,
+    required ProductUnit unit,
+  });
+
   /// Creates an open shopping list locally and queues its sync upsert.
   Future<ShoppingList> createList({required String name});
 
@@ -52,6 +61,15 @@ abstract interface class ShoppingRepository {
   /// prices or rates) into a new open non-template shopping list inside one
   /// transaction, queuing list and item upserts.
   Future<ShoppingList> startPurchaseFromTemplate({required String templateId});
+
+  /// Turns an open, non-deleted list into a template or a template into a
+  /// regular list, queuing its sync upsert. Throws
+  /// [ListWithBoughtItemsNotTemplateException] when a list with bought items
+  /// would become a template.
+  Future<ShoppingList> setListKind({
+    required String listId,
+    required bool isTemplate,
+  });
 
   /// Renames an open, non-deleted shopping list locally and queues its sync upsert.
   Future<ShoppingList> renameList({

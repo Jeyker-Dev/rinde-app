@@ -35,6 +35,22 @@ final class ProductArchivedException extends BusinessRuleException {
     : super('Archived products cannot be added to a shopping list.');
 }
 
+/// Thrown when the unit of a product that is in an active shopping list or
+/// template is changed, because its existing quantities would change meaning.
+final class ProductUnitLockedException extends BusinessRuleException {
+  const ProductUnitLockedException()
+    : super(
+        "A product's unit can't change while it is in a shopping list or template.",
+      );
+}
+
+/// Thrown when a shopping list with bought items is turned into a template.
+final class ListWithBoughtItemsNotTemplateException
+    extends BusinessRuleException {
+  const ListWithBoughtItemsNotTemplateException()
+    : super('A list with bought items cannot become a template.');
+}
+
 /// Thrown when a shopping list name is blank or outside the 1..80 character limit.
 final class InvalidShoppingListNameException extends BusinessRuleException {
   const InvalidShoppingListNameException()

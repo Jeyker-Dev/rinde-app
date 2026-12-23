@@ -127,6 +127,128 @@ void main() {
       final visible = await repository.watchActiveProducts().first;
       expect(visible.map((p) => p.id), [active.id]);
     });
+
+    test(
+      'updateProduct renames and changes unit when not in any list, queuing sync',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Rice',
+          unit: ProductUnit.kg,
+        );
+
+        final updated = await repository.updateProduct(
+          productId: product.id,
+          name: '  Parboiled Rice ',
+          unit: ProductUnit.unit,
+        );
+
+        expect(updated.name, 'Parboiled Rice');
+        expect(updated.unit, ProductUnit.unit);
+        final queued = await outbox();
+        expect(queued.last.entity, 'product');
+        expect(queued.last.entityId, product.id);
+        expect(queued.last.operation, 'upsert');
+        expect(jsonDecode(queued.last.payload), {
+          'name': 'Parboiled Rice',
+          'unit': 'unit',
+          'last_price': null,
+          'currency': null,
+        });
+      },
+    );
+
+    test(
+      'updateProduct keeps the same name for itself without a name conflict',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+        );
+
+        final updated = await repository.updateProduct(
+          productId: product.id,
+          name: 'milk',
+          unit: ProductUnit.l,
+        );
+
+        expect(updated.name, 'milk');
+      },
+    );
+
+    test(
+      'updateProduct rejects a name already used by another product',
+      () async {
+        await repository.createProduct(name: 'Coffee', unit: ProductUnit.kg);
+        final bread = await repository.createProduct(
+          name: 'Bread',
+          unit: ProductUnit.unit,
+        );
+
+        await expectLater(
+          () => repository.updateProduct(
+            productId: bread.id,
+            name: ' coffee ',
+            unit: ProductUnit.unit,
+          ),
+          throwsA(isA<ProductNameTakenException>()),
+        );
+
+        final stored = await repository.watchActiveProducts().first;
+        expect(stored.firstWhere((p) => p.id == bread.id).name, 'Bread');
+      },
+    );
+
+    test(
+      'updateProduct rejects a unit change while the product is in an open list',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Flour',
+          unit: ProductUnit.kg,
+        );
+        final list = await repository.createList(name: 'Bakery');
+        await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.parse('2'),
+        );
+        final queuedBefore = await outbox();
+
+        await expectLater(
+          () => repository.updateProduct(
+            productId: product.id,
+            name: 'Flour',
+            unit: ProductUnit.unit,
+          ),
+          throwsA(isA<ProductUnitLockedException>()),
+        );
+
+        final stored = await repository.watchActiveProducts().first;
+        expect(stored.single.unit, ProductUnit.kg);
+        expect(await outbox(), hasLength(queuedBefore.length));
+      },
+    );
+
+    test('updateProduct allows renaming a product that is in a list', () async {
+      final product = await repository.createProduct(
+        name: 'Flour',
+        unit: ProductUnit.kg,
+      );
+      final list = await repository.createList(name: 'Bakery');
+      await repository.addItem(
+        listId: list.id,
+        productId: product.id,
+        quantity: Decimal.parse('2'),
+      );
+
+      final updated = await repository.updateProduct(
+        productId: product.id,
+        name: 'Wheat flour',
+        unit: ProductUnit.kg,
+      );
+
+      expect(updated.name, 'Wheat flour');
+      expect(updated.unit, ProductUnit.kg);
+    });
   });
 
   group('shopping lists and items', () {
@@ -1824,6 +1946,84 @@ void main() {
     );
   });
 
+  group('setListKind', () {
+    test(
+      'turns a template into a regular list and back, queuing sync each time',
+      () async {
+        final template = await repository.createTemplate(name: 'Butcher');
+
+        final asList = await repository.setListKind(
+          listId: template.id,
+          isTemplate: false,
+        );
+        expect(asList.isTemplate, isFalse);
+        expect(asList.name, 'Butcher');
+
+        final asTemplate = await repository.setListKind(
+          listId: template.id,
+          isTemplate: true,
+        );
+        expect(asTemplate.isTemplate, isTrue);
+
+        final queued = await outbox();
+        expect(queued.last.entity, 'shopping_list');
+        expect(queued.last.entityId, template.id);
+        expect(
+          jsonDecode(queued.last.payload),
+          containsPair('is_template', true),
+        );
+      },
+    );
+
+    test(
+      'rejects turning a list with bought items into a template and keeps it a list',
+      () async {
+        final product = await repository.createProduct(
+          name: 'Milk',
+          unit: ProductUnit.l,
+          lastPrice: Decimal.parse('1.2'),
+          lastPriceCurrency: ShoppingCurrency.usd,
+        );
+        final list = await repository.createList(name: 'Market');
+        final item = await repository.addItem(
+          listId: list.id,
+          productId: product.id,
+          quantity: Decimal.one,
+        );
+        for (final kind in ['bcv', 'usdt']) {
+          await db
+              .into(db.exchangeRates)
+              .insert(
+                ExchangeRatesCompanion.insert(
+                  id: '$kind-2026-12-07',
+                  kind: kind,
+                  value: Decimal.parse(kind == 'bcv' ? '220' : '300'),
+                  valueDate: '2026-12-07',
+                  origin: kind == 'bcv' ? 'bcv_html' : 'binance_p2p',
+                  status: 'confirmed',
+                  fetchedAt: now,
+                ),
+              );
+        }
+        await repository.buyItem(
+          itemId: item.id,
+          price: Decimal.one,
+          currency: ShoppingCurrency.usd,
+        );
+        final queuedBefore = await outbox();
+
+        await expectLater(
+          () => repository.setListKind(listId: list.id, isTemplate: true),
+          throwsA(isA<ListWithBoughtItemsNotTemplateException>()),
+        );
+
+        final stored = await db.select(db.shoppingLists).getSingle();
+        expect(stored.isTemplate, isFalse);
+        expect(await outbox(), hasLength(queuedBefore.length));
+      },
+    );
+  });
+
   group('store templates', () {
     test(
       'createTemplate creates an open template and queues is_template true',
@@ -1991,7 +2191,8 @@ void main() {
         final regularList = await repository.createList(name: 'Normal');
 
         await expectLater(
-          () => repository.startPurchaseFromTemplate(templateId: regularList.id),
+          () =>
+              repository.startPurchaseFromTemplate(templateId: regularList.id),
           throwsA(isA<ShoppingListNotTemplateException>()),
         );
 
