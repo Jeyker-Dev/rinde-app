@@ -820,6 +820,7 @@ void main() {
         'bcv_rate_date': '2026-12-07',
         'usdt_rate': '305.87654321',
         'usdt_rate_date': '2026-12-07',
+        'bought_at': '2026-12-08T12:00:00.000Z',
       });
       expect(await db.select(db.syncOutbox).get(), isEmpty);
     },

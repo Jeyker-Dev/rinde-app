@@ -647,6 +647,7 @@ class DriftShoppingRepository implements ShoppingRepository {
           bcvRateDate: parseCalendarDate(bcvRate.valueDate),
           usdtRate: usdtRate.value,
           usdtRateDate: parseCalendarDate(usdtRate.valueDate),
+          boughtAt: boughtAt,
         ),
       );
 

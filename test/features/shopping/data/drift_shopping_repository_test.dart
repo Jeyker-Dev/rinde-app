@@ -746,6 +746,9 @@ void main() {
         expect(queuedActions.single.entityId, item.id);
         final decodedPayload =
             jsonDecode(queuedActions.single.payload) as Map<String, dynamic>;
+        final boughtAt = decodedPayload.remove('bought_at');
+        expect(boughtAt, isA<String>());
+        expect(DateTime.parse(boughtAt as String).isUtc, isTrue);
         expect(decodedPayload, {
           'list_id': list.id,
           'price': '1.46',
@@ -963,6 +966,9 @@ void main() {
         expect(queuedActions, hasLength(1));
         final decodedPayload =
             jsonDecode(queuedActions.single.payload) as Map<String, dynamic>;
+        final boughtAt = decodedPayload.remove('bought_at');
+        expect(boughtAt, isA<String>());
+        expect(DateTime.parse(boughtAt as String).isUtc, isTrue);
         expect(decodedPayload, {
           'list_id': list.id,
           'price': '5.00',
@@ -1012,6 +1018,9 @@ void main() {
         expect(queuedActions, hasLength(1));
         final decodedPayload =
             jsonDecode(queuedActions.single.payload) as Map<String, dynamic>;
+        final boughtAt = decodedPayload.remove('bought_at');
+        expect(boughtAt, isA<String>());
+        expect(DateTime.parse(boughtAt as String).isUtc, isTrue);
         expect(decodedPayload, {
           'list_id': list.id,
           'price': '3.25',
@@ -1144,6 +1153,7 @@ void main() {
           'bcv_rate_date': '2026-12-08',
           'usdt_rate': '310',
           'usdt_rate_date': '2026-12-08',
+          'bought_at': '2026-12-07T12:00:00.000Z',
         });
 
         final storedProduct = await (db.select(

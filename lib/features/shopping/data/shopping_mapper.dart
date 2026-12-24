@@ -142,6 +142,7 @@ Map<String, dynamic> shoppingItemBuyPayload({
   required DateTime bcvRateDate,
   required Decimal usdtRate,
   required DateTime usdtRateDate,
+  required DateTime boughtAt,
 }) {
   return {
     'list_id': listId,
@@ -151,6 +152,7 @@ Map<String, dynamic> shoppingItemBuyPayload({
     'bcv_rate_date': formatShoppingCalendarDate(bcvRateDate),
     'usdt_rate': usdtRate.toString(),
     'usdt_rate_date': formatShoppingCalendarDate(usdtRateDate),
+    'bought_at': boughtAt.toUtc().toIso8601String(),
   };
 }
 

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('shoppingItemBuyPayload', () {
-    test('includes exact rate strings and YYYY-MM-DD dates', () {
+    test('includes exact rate strings, YYYY-MM-DD dates and the purchase moment', () {
       final payload = shoppingItemBuyPayload(
         listId: 'list-1',
         price: Decimal.parse('12.5'),
@@ -14,6 +14,7 @@ void main() {
         bcvRateDate: DateTime.utc(2026, 1, 5),
         usdtRate: Decimal.parse('305.87654321'),
         usdtRateDate: DateTime.utc(2026, 12, 6),
+        boughtAt: DateTime.utc(2026, 12, 22, 23, 30),
       );
 
       expect(payload, {
@@ -24,6 +25,7 @@ void main() {
         'bcv_rate_date': '2026-01-05',
         'usdt_rate': '305.87654321',
         'usdt_rate_date': '2026-12-06',
+        'bought_at': '2026-12-22T23:30:00.000Z',
       });
     });
   });
