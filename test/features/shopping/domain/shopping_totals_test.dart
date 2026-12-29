@@ -768,4 +768,96 @@ void main() {
       },
     );
   });
+
+  group('computeShoppingCloseExpense equivalents', () {
+    final rate = Decimal.parse('200');
+
+    test('mixed currencies show the total in Bs and USD with one rate', () {
+      final result = computeShoppingCloseExpense(
+        items: [
+          makeBoughtItem(
+            id: 'i-usd',
+            productId: 'p-a',
+            quantity: Decimal.one,
+            boughtPrice: Decimal.parse('5'),
+            boughtCurrency: ShoppingCurrency.usd,
+          ),
+          makeBoughtItem(
+            id: 'i-ves',
+            productId: 'p-b',
+            quantity: Decimal.parse('2'),
+            boughtPrice: Decimal.parse('1500'),
+            boughtCurrency: ShoppingCurrency.ves,
+          ),
+        ],
+        productsById: const {},
+        bcvRate: rate,
+      );
+
+      // 5 * 200 + 3000 = 4000 Bs, which is 20.00 USD at 200.
+      expect(result.currency, ShoppingCurrency.ves);
+      expect(result.amount, Decimal.parse('4000.00'));
+      expect(result.vesEquivalent, Decimal.parse('4000.00'));
+      expect(result.usdEquivalent, Decimal.parse('20.00'));
+    });
+
+    test('a single USD total with a rate also shows its Bs value', () {
+      final result = computeShoppingCloseExpense(
+        items: [
+          makeBoughtItem(
+            id: 'i-usd',
+            productId: 'p-a',
+            quantity: Decimal.one,
+            boughtPrice: Decimal.parse('5'),
+            boughtCurrency: ShoppingCurrency.usd,
+          ),
+        ],
+        productsById: const {},
+        bcvRate: rate,
+      );
+
+      expect(result.currency, ShoppingCurrency.usd);
+      expect(result.usdEquivalent, Decimal.parse('5.00'));
+      expect(result.vesEquivalent, Decimal.parse('1000.00'));
+    });
+
+    test('without a rate a USD-only total has no Bs value', () {
+      final result = computeShoppingCloseExpense(
+        items: [
+          makeBoughtItem(
+            id: 'i-usd',
+            productId: 'p-a',
+            quantity: Decimal.one,
+            boughtPrice: Decimal.parse('5'),
+            boughtCurrency: ShoppingCurrency.usd,
+          ),
+        ],
+        productsById: const {},
+        bcvRate: null,
+      );
+
+      expect(result.usdEquivalent, Decimal.parse('5.00'));
+      expect(result.vesEquivalent, isNull);
+    });
+
+    test('without a rate a VES-only total has neither equivalent', () {
+      final result = computeShoppingCloseExpense(
+        items: [
+          makeBoughtItem(
+            id: 'i-ves',
+            productId: 'p-b',
+            quantity: Decimal.parse('3'),
+            boughtPrice: Decimal.parse('1500'),
+            boughtCurrency: ShoppingCurrency.ves,
+          ),
+        ],
+        productsById: const {},
+        bcvRate: null,
+      );
+
+      expect(result.amount, Decimal.parse('4500.00'));
+      expect(result.usdEquivalent, isNull);
+      expect(result.vesEquivalent, isNull);
+    });
+  });
 }

@@ -118,16 +118,24 @@ class ShoppingListTotals {
 }
 
 /// Expense amount and currency computed when closing a shopping list.
+///
+/// [usdEquivalent] and [vesEquivalent] are the bought total shown in both
+/// currencies for the close preview. They are null when the rate needed to
+/// convert is missing.
 class ShoppingCloseExpense {
   const ShoppingCloseExpense({
     required this.amount,
     required this.currency,
     required this.boughtCount,
+    this.usdEquivalent,
+    this.vesEquivalent,
   });
 
   final Decimal amount;
   final ShoppingCurrency currency;
   final int boughtCount;
+  final Decimal? usdEquivalent;
+  final Decimal? vesEquivalent;
 
   @override
   bool operator ==(Object other) {
@@ -135,11 +143,14 @@ class ShoppingCloseExpense {
         other is ShoppingCloseExpense &&
             amount == other.amount &&
             currency == other.currency &&
-            boughtCount == other.boughtCount;
+            boughtCount == other.boughtCount &&
+            usdEquivalent == other.usdEquivalent &&
+            vesEquivalent == other.vesEquivalent;
   }
 
   @override
-  int get hashCode => Object.hash(amount, currency, boughtCount);
+  int get hashCode =>
+      Object.hash(amount, currency, boughtCount, usdEquivalent, vesEquivalent);
 }
 
 class _RawCurrencyAccumulator {
@@ -238,29 +249,55 @@ ShoppingCloseExpense computeShoppingCloseExpense({
     throw const NothingBoughtException();
   }
 
+  final validBcv = bcvRate != null && bcvRate > Decimal.zero ? bcvRate : null;
+
   if (acc.boughtCurrencies.length == 1) {
     final currency = acc.boughtCurrencies.first;
     final rawTotal = currency == ShoppingCurrency.usd
         ? acc.bought.usd
         : acc.bought.ves;
+    final equivalents = _closeEquivalents(acc.bought, validBcv);
     return ShoppingCloseExpense(
       amount: roundHalfEven(rawTotal, scale: shoppingPriceScale),
       currency: currency,
       boughtCount: acc.boughtCount,
+      usdEquivalent: equivalents.usd,
+      vesEquivalent: equivalents.ves,
     );
   }
 
-  final validBcv = bcvRate != null && bcvRate > Decimal.zero ? bcvRate : null;
   if (validBcv == null) {
     throw const CloseRatesUnavailableException();
   }
 
-  final summary = _summarize(acc.bought, bcvRate: validBcv, usdtRate: validBcv);
+  final equivalents = _closeEquivalents(acc.bought, validBcv);
   return ShoppingCloseExpense(
-    amount: summary.totalVes!,
+    amount: equivalents.ves!,
     currency: ShoppingCurrency.ves,
     boughtCount: acc.boughtCount,
+    usdEquivalent: equivalents.usd,
+    vesEquivalent: equivalents.ves,
   );
+}
+
+typedef _CloseEquivalents = ({Decimal? usd, Decimal? ves});
+
+/// USD and Bs for a bought total. Without a usable BCV rate only a USD-only
+/// total can be shown in USD, and Bs is never shown.
+_CloseEquivalents _closeEquivalents(
+  _RawCurrencyAccumulator bought,
+  Decimal? validBcv,
+) {
+  if (validBcv == null) {
+    return (
+      usd: bought.hasVes
+          ? null
+          : roundHalfEven(bought.usd, scale: shoppingPriceScale),
+      ves: null,
+    );
+  }
+  final summary = _summarize(bought, bcvRate: validBcv, usdtRate: validBcv);
+  return (usd: summary.totalUsd, ves: summary.totalVes);
 }
 
 class _BoughtWithRatesAccumulator {
