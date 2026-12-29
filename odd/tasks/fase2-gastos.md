@@ -1,6 +1,6 @@
 # Fase 2: cola de sincronización y Gastos
 
-Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorra-api`) con el módulo Gastos. Rama: `feat/expenses` (desde `fix/text-scale-200`). Estrategia de entrega: `ask-on-risk`, cadena `stacked-to-main` (elegida por el usuario el 2026-11-28). Tests: `flutter test`, `flutter analyze`.
+Objetivo: primera escritura offline-first (Drift → cola `core/sync` → `ahorra-api`) con el módulo Gastos. Rama: `master` (la rama `feat/expenses` se borró; ahora `feat/<tema>` desde `master`) (desde `fix/text-scale-200`). Estrategia de entrega: `ask-on-risk`, cadena `stacked-to-main` (elegida por el usuario el 2026-11-28). Tests: `flutter test`, `flutter analyze`.
 
 ## Specs
 

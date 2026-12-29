@@ -1,4 +1,4 @@
-# Recomendación de compras en la app (Fase 3, extensión). Rama: `feat/expenses`. Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`. Keystone: por crear.
+# Recomendación de compras en la app (Fase 3, extensión). Rama: `master` (la rama `feat/expenses` se borró; ahora `feat/<tema>` desde `master`). Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`. Keystone: por crear.
 
 ## Specs
 

@@ -1,6 +1,6 @@
 # Fase 3 (1/3): desbloqueo local con PIN y huella
 
-Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o huella, sin cambiar la sesión del servidor. Rama: `feat/expenses` (hasta definir la de Fase 3). Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`.
+Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o huella, sin cambiar la sesión del servidor. Rama: `master` (la rama `feat/expenses` se borró; ahora `feat/<tema>` desde `master`). Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`.
 
 ## Specs
 

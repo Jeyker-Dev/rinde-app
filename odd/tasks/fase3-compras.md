@@ -1,4 +1,4 @@
-# Fase 3 (3/3): compras, lista y compra. Rama: `feat/expenses`. Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`. Keystone: tarea #105.
+# Fase 3 (3/3): compras, lista y compra. Rama: `master` (la rama `feat/expenses` se borró; ahora `feat/<tema>` desde `master`). Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`. Keystone: tarea #105.
 
 ## Specs
 

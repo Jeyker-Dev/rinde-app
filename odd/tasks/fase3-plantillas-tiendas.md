@@ -1,4 +1,4 @@
-# Plantillas de compra por tienda. Rama: `feat/expenses` (app) y rama nueva desde `main` en `ahorra-api`. Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`, `pytest`. Keystone: por crear.
+# Plantillas de compra por tienda. Rama: `master` (la rama `feat/expenses` se borró; ahora `feat/<tema>` desde `master`) (app) y rama nueva desde `main` en `ahorra-api`. Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`, `pytest`. Keystone: por crear.
 
 ## Specs
 

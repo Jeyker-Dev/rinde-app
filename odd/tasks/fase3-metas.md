@@ -1,6 +1,6 @@
 # Fase 3 (2/3): metas de ahorro (crear y aportes)
 
-Objetivo: crear metas de ahorro en USD y registrar aportes en USD o Bs, leyendo solo desde Drift. Rama: `feat/expenses`. Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`. Keystone: tarea #104.
+Objetivo: crear metas de ahorro en USD y registrar aportes en USD o Bs, leyendo solo desde Drift. Rama: `master` (la rama `feat/expenses` se borró; ahora `feat/<tema>` desde `master`). Estrategia: `ask-on-risk`. Tests: `flutter test`, `flutter analyze`. Keystone: tarea #104.
 
 ## Specs
 
