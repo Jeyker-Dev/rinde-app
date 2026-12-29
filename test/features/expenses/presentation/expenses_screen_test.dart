@@ -96,8 +96,12 @@ class FakeExpensesRepository implements ExpensesRepository {
   @override
   Future<void> updateExpense(Expense expense) => throw UnimplementedError();
 
+  final List<String> deletedIds = [];
+
   @override
-  Future<void> deleteExpense(String id) => throw UnimplementedError();
+  Future<void> deleteExpense(String id) async {
+    deletedIds.add(id);
+  }
 
   @override
   Future<void> ensureDefaultCategories() async {}
@@ -629,4 +633,57 @@ void main() {
       expect(find.byType(RefreshProgressIndicator), findsNothing);
     },
   );
+
+  testWidgets('deleting an expense asks first and removes only that expense', (
+    tester,
+  ) async {
+    final repo = FakeExpensesRepository(
+      expensesByMonth: {
+        (2026, 11): [
+          _expense(
+            id: 'e1',
+            categoryId: DefaultCategories.groceriesId,
+            amount: '50.00',
+            currency: ExpenseCurrency.usd,
+            spentOn: DateTime.utc(2026, 11, 12),
+            note: 'Weekly groceries',
+          ),
+          _expense(
+            id: 'e2',
+            categoryId: DefaultCategories.servicesId,
+            amount: '25.00',
+            currency: ExpenseCurrency.usd,
+            spentOn: DateTime.utc(2026, 11, 9),
+            note: 'Internet',
+          ),
+        ],
+      },
+    );
+    addTearDown(repo.dispose);
+    final novClock = DateTime.utc(2026, 11, 20, 16);
+
+    await tester.pumpWidget(_buildScreen(repo: repo, now: novClock));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Weekly groceries'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byIcon(Icons.delete_outline).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete expense?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repo.deletedIds, isEmpty);
+
+    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(repo.deletedIds, ['e1']);
+  });
 }

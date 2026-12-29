@@ -104,6 +104,31 @@ class ExpensesScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _confirmDelete(BuildContext context, Expense expense) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete expense?'),
+        content: const Text(
+          'The expense is removed from your records. '
+          'A shopping list it came from stays as it is.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await repository.deleteExpense(expense.id);
+  }
+
   Widget _buildBody({
     required BuildContext context,
     required WidgetRef ref,
@@ -204,6 +229,7 @@ class ExpensesScreen extends ConsumerWidget {
             _DayExpenseGroupSection(
               group: dayGroups[i],
               categoryNamesById: categoryNamesById,
+              onDeleteExpense: (expense) => _confirmDelete(context, expense),
             ),
           ],
       ],
@@ -519,10 +545,12 @@ class _DayExpenseGroupSection extends StatelessWidget {
   const _DayExpenseGroupSection({
     required this.group,
     required this.categoryNamesById,
+    required this.onDeleteExpense,
   });
 
   final ExpenseDayGroup group;
   final Map<String, String> categoryNamesById;
+  final ValueChanged<Expense> onDeleteExpense;
 
   @override
   Widget build(BuildContext context) {
@@ -557,6 +585,7 @@ class _DayExpenseGroupSection extends StatelessWidget {
                   categoryName:
                       categoryNamesById[group.expenses[i].categoryId] ??
                       'Other',
+                  onDelete: onDeleteExpense,
                 ),
               ],
             ],
@@ -568,10 +597,15 @@ class _DayExpenseGroupSection extends StatelessWidget {
 }
 
 class _ExpenseRow extends StatelessWidget {
-  const _ExpenseRow({required this.expense, required this.categoryName});
+  const _ExpenseRow({
+    required this.expense,
+    required this.categoryName,
+    required this.onDelete,
+  });
 
   final Expense expense;
   final String categoryName;
+  final ValueChanged<Expense> onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -679,6 +713,12 @@ class _ExpenseRow extends StatelessWidget {
             const SizedBox(width: 12),
             amountBlock,
           ],
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Delete expense',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => onDelete(expense),
+          ),
         ],
       ),
     );
