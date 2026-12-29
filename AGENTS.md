@@ -35,8 +35,8 @@ flutter run
 `docs/00-vision.md`, `docs/01-architecture.md`, and the affected
 `docs/areas/*.md`. After finishing, follow the `project-docs` skill.
 
-Tasks and ADRs live in FunWork (project Ahorra, id 2, area frontend), not in
-this repo. Create the task in FunWork and set it to `Doing` before starting
+Tasks and ADRs live in Keystone (project Rinde, id 2, area frontend), not in
+this repo. Create the task in Keystone and set it to `Doing` before starting
 work; set it to `Done` with the commit when finished.
 
 ## Skills
