@@ -25,6 +25,11 @@
 - Compras con memoria de precio, plantillas por tienda, recomendación de compras, metas, tasas sin conexión y pantalla de desbloqueo local (PIN y huella).
 - Desbloqueo probado en el teléfono: T5 y huella aprobadas; el PIN se borra al cerrar sesión desde Configuración (S14).
 
+## Fase 4 — Cuentas y saldo disponible (siguiente)
+
+- Tramo 1: cuentas manuales (efectivo y bancos) con saldo registrado en su moneda y con la tasa vigente al momento. El total disponible se calcula con la tasa actual sin recalcular los saldos guardados.
+- Tramo 2: saldo de Binance por API de solo lectura (sin retiro ni trading), con la key cifrada en el backend y snapshots por consulta.
+
 ## Referencias externas
 
 - Tareas y ADRs: proyecto **Rinde** (id `2`) en Keystone.
