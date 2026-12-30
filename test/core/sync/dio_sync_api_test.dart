@@ -114,4 +114,22 @@ void main() {
     expect(response.isSuccess, isTrue);
     expect(response.body['status'], 'bought');
   });
+
+  test('patch sends PATCH with JSON body and returns SyncResponse', () async {
+    final adapter = _Adapter(
+      (_) async => _json(200, {'id': 'acc-1', 'name': 'Cash USD'}),
+    );
+    final api = _api(adapter);
+
+    final response = await api.patch('/accounts/acc-1', {'name': 'Cash USD'});
+
+    expect(adapter.requests.single.method, 'PATCH');
+    expect(
+      adapter.requests.single.uri.toString(),
+      'https://api.test/accounts/acc-1',
+    );
+    expect(adapter.requests.single.data, {'name': 'Cash USD'});
+    expect(response.isSuccess, isTrue);
+    expect(response.body['name'], 'Cash USD');
+  });
 }

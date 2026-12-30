@@ -6,6 +6,7 @@ import 'package:ahorra_app/core/network/api_dio_provider.dart';
 import 'package:ahorra_app/core/sync/sync_api.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
+import 'package:ahorra_app/features/accounts/data/account_sync_handlers.dart';
 import 'package:ahorra_app/features/auth/data/auth_session_delegate.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
@@ -64,7 +65,8 @@ final syncQueueProvider = Provider<SyncQueue>((ref) {
 
 /// Sync engine pushing queued writes and pulling changes in FK-safe order
 /// (categories before expenses; goals before goal contributions; products and
-/// shopping lists before list items and product prices).
+/// shopping lists before list items and product prices; accounts before
+/// account balances).
 final syncEngineProvider = Provider<SyncEngine>((ref) {
   final database = ref.watch(appDatabaseProvider);
   return SyncEngine(
@@ -79,6 +81,8 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
       ShoppingListSyncHandler(database),
       ShoppingListItemSyncHandler(database),
       ProductPriceSyncHandler(database),
+      AccountSyncHandler(database),
+      AccountBalanceSyncHandler(database),
     ],
   );
 });
@@ -383,7 +387,10 @@ class _SyncOnWriteShoppingRepository implements ShoppingRepository {
     required String listId,
     required bool isTemplate,
   }) async {
-    final updated = await _inner.setListKind(listId: listId, isTemplate: isTemplate);
+    final updated = await _inner.setListKind(
+      listId: listId,
+      isTemplate: isTemplate,
+    );
     unawaited(_onWrite());
     return updated;
   }

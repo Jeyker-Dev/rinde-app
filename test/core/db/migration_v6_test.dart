@@ -183,7 +183,7 @@ void main() {
       final database = AppDatabase(_schemaV5WithExistingShoppingList());
       addTearDown(database.close);
 
-      expect(database.schemaVersion, 6);
+      expect(database.schemaVersion, greaterThanOrEqualTo(6));
 
       final existing = await (database.select(
         database.shoppingLists,

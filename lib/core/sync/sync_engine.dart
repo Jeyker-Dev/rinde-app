@@ -130,9 +130,18 @@ class SyncEngine {
     final handler = _handlerFor(row.entity);
     final isDelete = row.operation == SyncQueue.deleteOperation;
     final decodedPayload = jsonDecode(row.payload) as Map<String, dynamic>;
-    final path = handler is OutboxPathSyncEntityHandler
-        ? await handler.resolveResourcePath(row.entityId, decodedPayload)
-        : handler.resourcePath(row.entityId);
+    final path = switch (row.operation) {
+      SyncQueue.createOperation =>
+        handler is CreatePathSyncEntityHandler
+            ? await handler.resolveCreatePath(row.entityId, decodedPayload)
+            : throw StateError(
+                'Handler ${handler.entity} does not support create.',
+              ),
+      _ =>
+        handler is OutboxPathSyncEntityHandler
+            ? await handler.resolveResourcePath(row.entityId, decodedPayload)
+            : handler.resourcePath(row.entityId),
+    };
 
     final SyncResponse response;
     try {
@@ -145,7 +154,9 @@ class SyncEngine {
     if (response.isSuccess || (isDelete && response.statusCode == 404)) {
       await _database.transaction(() async {
         await _removeWrite(row.seq);
-        if (response.isSuccess && response.body.isNotEmpty) {
+        if (response.isSuccess &&
+            response.body.isNotEmpty &&
+            !await _hasPendingWrite(handler.entity, row.entityId)) {
           await handler.applyServerRow(response.body);
         }
       });
@@ -166,7 +177,9 @@ class SyncEngine {
       return _api.post('$resourcePath/$action', payload);
     }
     return switch (row.operation) {
+      SyncQueue.createOperation => _api.post(resourcePath, payload),
       SyncQueue.upsertOperation => _api.put(resourcePath, payload),
+      SyncQueue.patchOperation => _api.patch(resourcePath, payload),
       SyncQueue.deleteOperation => _api.delete(resourcePath),
       _ => throw StateError('Unsupported sync operation: ${row.operation}'),
     };
@@ -226,6 +239,15 @@ class SyncEngine {
 
   SyncEntityHandler _handlerFor(String entity) =>
       _handlers.firstWhere((h) => h.entity == entity);
+
+  Future<bool> _hasPendingWrite(String entity, String id) async {
+    final pending =
+        await (_database.select(_database.syncOutbox)
+              ..where((t) => t.entity.equals(entity) & t.entityId.equals(id))
+              ..limit(1))
+            .getSingleOrNull();
+    return pending != null;
+  }
 
   Future<void> _removeWrite(int seq) => (_database.delete(
     _database.syncOutbox,

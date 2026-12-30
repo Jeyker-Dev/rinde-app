@@ -17,3 +17,8 @@ final class AccountCurrencyMismatchException extends BusinessRuleException {
   const AccountCurrencyMismatchException()
     : super('Account balance currency must match the account currency.');
 }
+
+/// Thrown when a referenced account does not exist locally or has been deleted.
+final class AccountNotFoundException extends BusinessRuleException {
+  const AccountNotFoundException() : super('Account not found.');
+}

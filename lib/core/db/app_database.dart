@@ -1,4 +1,5 @@
 import 'package:ahorra_app/core/db/converters/decimal_text_converter.dart';
+import 'package:ahorra_app/core/db/tables/accounts_tables.dart';
 import 'package:ahorra_app/core/db/tables/exchange_rates_table.dart';
 import 'package:ahorra_app/core/db/tables/expenses_tables.dart';
 import 'package:ahorra_app/core/db/tables/goals_tables.dart';
@@ -12,6 +13,8 @@ part 'app_database.g.dart';
 
 @DriftDatabase(
   tables: [
+    Accounts,
+    AccountBalances,
     ExchangeRates,
     ExpenseCategories,
     Expenses,
@@ -29,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,6 +72,13 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from >= 5 && from < 6) {
         await m.addColumn(shoppingLists, shoppingLists.isTemplate);
+      }
+      if (from < 7) {
+        await m.createTable(accounts);
+        await m.createTable(accountBalances);
+        await m.createIndex(ixAccountsUpdatedAt);
+        await m.createIndex(ixAccountBalancesAccountIdRecordedOnCreatedAt);
+        await m.createIndex(ixAccountBalancesCreatedAt);
       }
     },
   );

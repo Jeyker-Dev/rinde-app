@@ -38,6 +38,13 @@ class _FakeSyncApi implements SyncApi {
   }
 
   @override
+  Future<SyncResponse> patch(String path, Map<String, dynamic> body) async {
+    calls.add('PATCH $path');
+    bodies.add(body);
+    return responses['PATCH $path'] ?? SyncResponse(200, body);
+  }
+
+  @override
   Future<SyncResponse> delete(String path) async {
     calls.add('DELETE $path');
     bodies.add(null);

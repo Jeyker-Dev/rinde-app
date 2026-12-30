@@ -25,3 +25,11 @@ abstract interface class OutboxPathSyncEntityHandler
   /// Resolves the API path for a queued write using [id] and its JSON [payload].
   Future<String> resolveResourcePath(String id, Map<String, dynamic> payload);
 }
+
+/// Optional extension for handlers that create resources with `POST` against a
+/// collection path (for example `/accounts` or `/accounts/<id>/balances`).
+abstract interface class CreatePathSyncEntityHandler
+    implements SyncEntityHandler {
+  /// Resolves the collection API path for a queued create write.
+  Future<String> resolveCreatePath(String id, Map<String, dynamic> payload);
+}

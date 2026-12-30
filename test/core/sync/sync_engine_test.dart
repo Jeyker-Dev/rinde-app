@@ -27,6 +27,10 @@ class FakeSyncApi implements SyncApi {
       _answer('POST $path', body);
 
   @override
+  Future<SyncResponse> patch(String path, Map<String, dynamic> body) =>
+      _answer('PATCH $path', body);
+
+  @override
   Future<SyncResponse> delete(String path) => _answer('DELETE $path', null);
 
   @override
@@ -97,6 +101,17 @@ class _NestedRecordingHandler implements OutboxPathSyncEntityHandler {
 
   @override
   Future<void> applyServerRow(Map<String, dynamic> row) async {}
+}
+
+class _CreateRecordingHandler extends RecordingHandler
+    implements CreatePathSyncEntityHandler {
+  _CreateRecordingHandler(super.entity, super.changesKey, super.basePath);
+
+  @override
+  Future<String> resolveCreatePath(
+    String id,
+    Map<String, dynamic> payload,
+  ) async => basePath;
 }
 
 void main() {
@@ -489,6 +504,65 @@ void main() {
           rows.single.nextAttemptAt!.toUtc(),
           now.add(const Duration(hours: 1)),
         );
+      },
+    );
+
+    test(
+      'a second patch for the same id replaces the queued payload',
+      () async {
+        await queue.enqueuePatch(
+          entity: 'expense',
+          id: 'e1',
+          payload: {'name': 'First'},
+        );
+        await queue.enqueuePatch(
+          entity: 'expense',
+          id: 'e1',
+          payload: {'name': 'Second'},
+        );
+
+        final rows = await outbox();
+        expect(rows, hasLength(1));
+        expect(rows.single.operation, 'patch');
+        expect(jsonDecode(rows.single.payload), {'name': 'Second'});
+      },
+    );
+
+    test(
+      'push skips applyServerRow when another write for the same entity id is still pending',
+      () async {
+        final createHandler = _CreateRecordingHandler(
+          'account',
+          'accounts',
+          '/accounts',
+        );
+        final createEngine = SyncEngine(
+          database: db,
+          api: api,
+          handlers: [createHandler],
+          now: () => now,
+        );
+        await queue.enqueueCreate(
+          entity: 'account',
+          id: 'a1',
+          payload: {'id': 'a1', 'name': 'Old'},
+        );
+        await queue.enqueuePatch(
+          entity: 'account',
+          id: 'a1',
+          payload: {'name': 'New'},
+        );
+        api.script['POST /accounts'] = const SyncResponse(201, {
+          'id': 'a1',
+          'name': 'Old',
+        });
+        api.script['PATCH /accounts/a1'] = const SyncNetworkException();
+
+        final result = await createEngine.sync();
+
+        expect(result.offline, isTrue);
+        expect(result.pushed, 1);
+        expect(createHandler.applied, isEmpty);
       },
     );
   });

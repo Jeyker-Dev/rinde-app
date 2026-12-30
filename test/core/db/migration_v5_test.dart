@@ -132,7 +132,7 @@ void main() {
       final database = AppDatabase(_schemaV4WithExistingData());
       addTearDown(database.close);
 
-      expect(database.schemaVersion, 6);
+      expect(database.schemaVersion, greaterThanOrEqualTo(5));
 
       final expenses = await database.select(database.expenses).get();
       expect(expenses.single.id, 'exp-1');

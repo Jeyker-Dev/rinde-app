@@ -3,6 +3,1109 @@
 part of 'app_database.dart';
 
 // ignore_for_file: type=lint
+class $AccountsTable extends Accounts
+    with TableInfo<$AccountsTable, AccountRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    kind,
+    currency,
+    deletedAt,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'accounts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AccountRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AccountRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AccountsTable createAlias(String alias) {
+    return $AccountsTable(attachedDatabase, alias);
+  }
+}
+
+class AccountRow extends DataClass implements Insertable<AccountRow> {
+  final String id;
+  final String name;
+
+  /// `cash`, `bank`, or `binance`, as the API spells it.
+  final String kind;
+
+  /// `usd` or `ves`, as the API spells it.
+  final String currency;
+  final DateTime? deletedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const AccountRow({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.currency,
+    this.deletedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['kind'] = Variable<String>(kind);
+    map['currency'] = Variable<String>(currency);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  AccountsCompanion toCompanion(bool nullToAbsent) {
+    return AccountsCompanion(
+      id: Value(id),
+      name: Value(name),
+      kind: Value(kind),
+      currency: Value(currency),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AccountRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      kind: serializer.fromJson<String>(json['kind']),
+      currency: serializer.fromJson<String>(json['currency']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'kind': serializer.toJson<String>(kind),
+      'currency': serializer.toJson<String>(currency),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  AccountRow copyWith({
+    String? id,
+    String? name,
+    String? kind,
+    String? currency,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => AccountRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    kind: kind ?? this.kind,
+    currency: currency ?? this.currency,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  AccountRow copyWithCompanion(AccountsCompanion data) {
+    return AccountRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('currency: $currency, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, kind, currency, deletedAt, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.kind == this.kind &&
+          other.currency == this.currency &&
+          other.deletedAt == this.deletedAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AccountsCompanion extends UpdateCompanion<AccountRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> kind;
+  final Value<String> currency;
+  final Value<DateTime?> deletedAt;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const AccountsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AccountsCompanion.insert({
+    required String id,
+    required String name,
+    required String kind,
+    required String currency,
+    this.deletedAt = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       kind = Value(kind),
+       currency = Value(currency),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<AccountRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? kind,
+    Expression<String>? currency,
+    Expression<DateTime>? deletedAt,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (kind != null) 'kind': kind,
+      if (currency != null) 'currency': currency,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AccountsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? kind,
+    Value<String>? currency,
+    Value<DateTime?>? deletedAt,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return AccountsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      kind: kind ?? this.kind,
+      currency: currency ?? this.currency,
+      deletedAt: deletedAt ?? this.deletedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('currency: $currency, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AccountBalancesTable extends AccountBalances
+    with TableInfo<$AccountBalancesTable, AccountBalanceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountBalancesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id)',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> amount =
+      GeneratedColumn<String>(
+        'amount',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<Decimal>($AccountBalancesTable.$converteramount);
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedOnMeta = const VerificationMeta(
+    'recordedOn',
+  );
+  @override
+  late final GeneratedColumn<String> recordedOn = GeneratedColumn<String>(
+    'recorded_on',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal?, String> bcvRateValue =
+      GeneratedColumn<String>(
+        'bcv_rate_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<Decimal?>($AccountBalancesTable.$converterbcvRateValuen);
+  static const VerificationMeta _bcvRateDateMeta = const VerificationMeta(
+    'bcvRateDate',
+  );
+  @override
+  late final GeneratedColumn<String> bcvRateDate = GeneratedColumn<String>(
+    'bcv_rate_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal?, String> usdtRateValue =
+      GeneratedColumn<String>(
+        'usdt_rate_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<Decimal?>($AccountBalancesTable.$converterusdtRateValuen);
+  static const VerificationMeta _usdtRateDateMeta = const VerificationMeta(
+    'usdtRateDate',
+  );
+  @override
+  late final GeneratedColumn<String> usdtRateDate = GeneratedColumn<String>(
+    'usdt_rate_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    amount,
+    currency,
+    recordedOn,
+    bcvRateValue,
+    bcvRateDate,
+    usdtRateValue,
+    usdtRateDate,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'account_balances';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AccountBalanceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('recorded_on')) {
+      context.handle(
+        _recordedOnMeta,
+        recordedOn.isAcceptableOrUnknown(data['recorded_on']!, _recordedOnMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedOnMeta);
+    }
+    if (data.containsKey('bcv_rate_date')) {
+      context.handle(
+        _bcvRateDateMeta,
+        bcvRateDate.isAcceptableOrUnknown(
+          data['bcv_rate_date']!,
+          _bcvRateDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('usdt_rate_date')) {
+      context.handle(
+        _usdtRateDateMeta,
+        usdtRateDate.isAcceptableOrUnknown(
+          data['usdt_rate_date']!,
+          _usdtRateDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AccountBalanceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountBalanceRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      amount: $AccountBalancesTable.$converteramount.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}amount'],
+        )!,
+      ),
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      recordedOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recorded_on'],
+      )!,
+      bcvRateValue: $AccountBalancesTable.$converterbcvRateValuen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}bcv_rate_value'],
+        ),
+      ),
+      bcvRateDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bcv_rate_date'],
+      ),
+      usdtRateValue: $AccountBalancesTable.$converterusdtRateValuen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}usdt_rate_value'],
+        ),
+      ),
+      usdtRateDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}usdt_rate_date'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AccountBalancesTable createAlias(String alias) {
+    return $AccountBalancesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converteramount =
+      const DecimalTextConverter();
+  static TypeConverter<Decimal, String> $converterbcvRateValue =
+      const DecimalTextConverter();
+  static TypeConverter<Decimal?, String?> $converterbcvRateValuen =
+      NullAwareTypeConverter.wrap($converterbcvRateValue);
+  static TypeConverter<Decimal, String> $converterusdtRateValue =
+      const DecimalTextConverter();
+  static TypeConverter<Decimal?, String?> $converterusdtRateValuen =
+      NullAwareTypeConverter.wrap($converterusdtRateValue);
+}
+
+class AccountBalanceRow extends DataClass
+    implements Insertable<AccountBalanceRow> {
+  final String id;
+  final String accountId;
+  final Decimal amount;
+
+  /// `usd` or `ves`, as the API spells it.
+  final String currency;
+
+  /// Calendar date `YYYY-MM-DD`, without time.
+  final String recordedOn;
+  final Decimal? bcvRateValue;
+  final String? bcvRateDate;
+  final Decimal? usdtRateValue;
+  final String? usdtRateDate;
+  final DateTime createdAt;
+  const AccountBalanceRow({
+    required this.id,
+    required this.accountId,
+    required this.amount,
+    required this.currency,
+    required this.recordedOn,
+    this.bcvRateValue,
+    this.bcvRateDate,
+    this.usdtRateValue,
+    this.usdtRateDate,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['account_id'] = Variable<String>(accountId);
+    {
+      map['amount'] = Variable<String>(
+        $AccountBalancesTable.$converteramount.toSql(amount),
+      );
+    }
+    map['currency'] = Variable<String>(currency);
+    map['recorded_on'] = Variable<String>(recordedOn);
+    if (!nullToAbsent || bcvRateValue != null) {
+      map['bcv_rate_value'] = Variable<String>(
+        $AccountBalancesTable.$converterbcvRateValuen.toSql(bcvRateValue),
+      );
+    }
+    if (!nullToAbsent || bcvRateDate != null) {
+      map['bcv_rate_date'] = Variable<String>(bcvRateDate);
+    }
+    if (!nullToAbsent || usdtRateValue != null) {
+      map['usdt_rate_value'] = Variable<String>(
+        $AccountBalancesTable.$converterusdtRateValuen.toSql(usdtRateValue),
+      );
+    }
+    if (!nullToAbsent || usdtRateDate != null) {
+      map['usdt_rate_date'] = Variable<String>(usdtRateDate);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AccountBalancesCompanion toCompanion(bool nullToAbsent) {
+    return AccountBalancesCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      amount: Value(amount),
+      currency: Value(currency),
+      recordedOn: Value(recordedOn),
+      bcvRateValue: bcvRateValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bcvRateValue),
+      bcvRateDate: bcvRateDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bcvRateDate),
+      usdtRateValue: usdtRateValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(usdtRateValue),
+      usdtRateDate: usdtRateDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(usdtRateDate),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AccountBalanceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountBalanceRow(
+      id: serializer.fromJson<String>(json['id']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      amount: serializer.fromJson<Decimal>(json['amount']),
+      currency: serializer.fromJson<String>(json['currency']),
+      recordedOn: serializer.fromJson<String>(json['recordedOn']),
+      bcvRateValue: serializer.fromJson<Decimal?>(json['bcvRateValue']),
+      bcvRateDate: serializer.fromJson<String?>(json['bcvRateDate']),
+      usdtRateValue: serializer.fromJson<Decimal?>(json['usdtRateValue']),
+      usdtRateDate: serializer.fromJson<String?>(json['usdtRateDate']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'accountId': serializer.toJson<String>(accountId),
+      'amount': serializer.toJson<Decimal>(amount),
+      'currency': serializer.toJson<String>(currency),
+      'recordedOn': serializer.toJson<String>(recordedOn),
+      'bcvRateValue': serializer.toJson<Decimal?>(bcvRateValue),
+      'bcvRateDate': serializer.toJson<String?>(bcvRateDate),
+      'usdtRateValue': serializer.toJson<Decimal?>(usdtRateValue),
+      'usdtRateDate': serializer.toJson<String?>(usdtRateDate),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AccountBalanceRow copyWith({
+    String? id,
+    String? accountId,
+    Decimal? amount,
+    String? currency,
+    String? recordedOn,
+    Value<Decimal?> bcvRateValue = const Value.absent(),
+    Value<String?> bcvRateDate = const Value.absent(),
+    Value<Decimal?> usdtRateValue = const Value.absent(),
+    Value<String?> usdtRateDate = const Value.absent(),
+    DateTime? createdAt,
+  }) => AccountBalanceRow(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    amount: amount ?? this.amount,
+    currency: currency ?? this.currency,
+    recordedOn: recordedOn ?? this.recordedOn,
+    bcvRateValue: bcvRateValue.present ? bcvRateValue.value : this.bcvRateValue,
+    bcvRateDate: bcvRateDate.present ? bcvRateDate.value : this.bcvRateDate,
+    usdtRateValue: usdtRateValue.present
+        ? usdtRateValue.value
+        : this.usdtRateValue,
+    usdtRateDate: usdtRateDate.present ? usdtRateDate.value : this.usdtRateDate,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  AccountBalanceRow copyWithCompanion(AccountBalancesCompanion data) {
+    return AccountBalanceRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      recordedOn: data.recordedOn.present
+          ? data.recordedOn.value
+          : this.recordedOn,
+      bcvRateValue: data.bcvRateValue.present
+          ? data.bcvRateValue.value
+          : this.bcvRateValue,
+      bcvRateDate: data.bcvRateDate.present
+          ? data.bcvRateDate.value
+          : this.bcvRateDate,
+      usdtRateValue: data.usdtRateValue.present
+          ? data.usdtRateValue.value
+          : this.usdtRateValue,
+      usdtRateDate: data.usdtRateDate.present
+          ? data.usdtRateDate.value
+          : this.usdtRateDate,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountBalanceRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('amount: $amount, ')
+          ..write('currency: $currency, ')
+          ..write('recordedOn: $recordedOn, ')
+          ..write('bcvRateValue: $bcvRateValue, ')
+          ..write('bcvRateDate: $bcvRateDate, ')
+          ..write('usdtRateValue: $usdtRateValue, ')
+          ..write('usdtRateDate: $usdtRateDate, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    accountId,
+    amount,
+    currency,
+    recordedOn,
+    bcvRateValue,
+    bcvRateDate,
+    usdtRateValue,
+    usdtRateDate,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountBalanceRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.amount == this.amount &&
+          other.currency == this.currency &&
+          other.recordedOn == this.recordedOn &&
+          other.bcvRateValue == this.bcvRateValue &&
+          other.bcvRateDate == this.bcvRateDate &&
+          other.usdtRateValue == this.usdtRateValue &&
+          other.usdtRateDate == this.usdtRateDate &&
+          other.createdAt == this.createdAt);
+}
+
+class AccountBalancesCompanion extends UpdateCompanion<AccountBalanceRow> {
+  final Value<String> id;
+  final Value<String> accountId;
+  final Value<Decimal> amount;
+  final Value<String> currency;
+  final Value<String> recordedOn;
+  final Value<Decimal?> bcvRateValue;
+  final Value<String?> bcvRateDate;
+  final Value<Decimal?> usdtRateValue;
+  final Value<String?> usdtRateDate;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const AccountBalancesCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.recordedOn = const Value.absent(),
+    this.bcvRateValue = const Value.absent(),
+    this.bcvRateDate = const Value.absent(),
+    this.usdtRateValue = const Value.absent(),
+    this.usdtRateDate = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AccountBalancesCompanion.insert({
+    required String id,
+    required String accountId,
+    required Decimal amount,
+    required String currency,
+    required String recordedOn,
+    this.bcvRateValue = const Value.absent(),
+    this.bcvRateDate = const Value.absent(),
+    this.usdtRateValue = const Value.absent(),
+    this.usdtRateDate = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       accountId = Value(accountId),
+       amount = Value(amount),
+       currency = Value(currency),
+       recordedOn = Value(recordedOn),
+       createdAt = Value(createdAt);
+  static Insertable<AccountBalanceRow> custom({
+    Expression<String>? id,
+    Expression<String>? accountId,
+    Expression<String>? amount,
+    Expression<String>? currency,
+    Expression<String>? recordedOn,
+    Expression<String>? bcvRateValue,
+    Expression<String>? bcvRateDate,
+    Expression<String>? usdtRateValue,
+    Expression<String>? usdtRateDate,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (amount != null) 'amount': amount,
+      if (currency != null) 'currency': currency,
+      if (recordedOn != null) 'recorded_on': recordedOn,
+      if (bcvRateValue != null) 'bcv_rate_value': bcvRateValue,
+      if (bcvRateDate != null) 'bcv_rate_date': bcvRateDate,
+      if (usdtRateValue != null) 'usdt_rate_value': usdtRateValue,
+      if (usdtRateDate != null) 'usdt_rate_date': usdtRateDate,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AccountBalancesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? accountId,
+    Value<Decimal>? amount,
+    Value<String>? currency,
+    Value<String>? recordedOn,
+    Value<Decimal?>? bcvRateValue,
+    Value<String?>? bcvRateDate,
+    Value<Decimal?>? usdtRateValue,
+    Value<String?>? usdtRateDate,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return AccountBalancesCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      amount: amount ?? this.amount,
+      currency: currency ?? this.currency,
+      recordedOn: recordedOn ?? this.recordedOn,
+      bcvRateValue: bcvRateValue ?? this.bcvRateValue,
+      bcvRateDate: bcvRateDate ?? this.bcvRateDate,
+      usdtRateValue: usdtRateValue ?? this.usdtRateValue,
+      usdtRateDate: usdtRateDate ?? this.usdtRateDate,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<String>(
+        $AccountBalancesTable.$converteramount.toSql(amount.value),
+      );
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (recordedOn.present) {
+      map['recorded_on'] = Variable<String>(recordedOn.value);
+    }
+    if (bcvRateValue.present) {
+      map['bcv_rate_value'] = Variable<String>(
+        $AccountBalancesTable.$converterbcvRateValuen.toSql(bcvRateValue.value),
+      );
+    }
+    if (bcvRateDate.present) {
+      map['bcv_rate_date'] = Variable<String>(bcvRateDate.value);
+    }
+    if (usdtRateValue.present) {
+      map['usdt_rate_value'] = Variable<String>(
+        $AccountBalancesTable.$converterusdtRateValuen.toSql(
+          usdtRateValue.value,
+        ),
+      );
+    }
+    if (usdtRateDate.present) {
+      map['usdt_rate_date'] = Variable<String>(usdtRateDate.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountBalancesCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('amount: $amount, ')
+          ..write('currency: $currency, ')
+          ..write('recordedOn: $recordedOn, ')
+          ..write('bcvRateValue: $bcvRateValue, ')
+          ..write('bcvRateDate: $bcvRateDate, ')
+          ..write('usdtRateValue: $usdtRateValue, ')
+          ..write('usdtRateDate: $usdtRateDate, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ExchangeRatesTable extends ExchangeRates
     with TableInfo<$ExchangeRatesTable, ExchangeRateRow> {
   @override
@@ -6348,6 +7451,10 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateRow> {
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $AccountsTable accounts = $AccountsTable(this);
+  late final $AccountBalancesTable accountBalances = $AccountBalancesTable(
+    this,
+  );
   late final $ExchangeRatesTable exchangeRates = $ExchangeRatesTable(this);
   late final $ExpenseCategoriesTable expenseCategories =
       $ExpenseCategoriesTable(this);
@@ -6362,6 +7469,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ProductPricesTable productPrices = $ProductPricesTable(this);
   late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
   late final $SyncStateTable syncState = $SyncStateTable(this);
+  late final Index ixAccountsUpdatedAt = Index(
+    'ix_accounts_updated_at',
+    'CREATE INDEX ix_accounts_updated_at ON accounts (updated_at)',
+  );
+  late final Index ixAccountBalancesAccountIdRecordedOnCreatedAt = Index(
+    'ix_account_balances_account_id_recorded_on_created_at',
+    'CREATE INDEX ix_account_balances_account_id_recorded_on_created_at ON account_balances (account_id, recorded_on, created_at)',
+  );
+  late final Index ixAccountBalancesCreatedAt = Index(
+    'ix_account_balances_created_at',
+    'CREATE INDEX ix_account_balances_created_at ON account_balances (created_at)',
+  );
   late final Index ixExchangeRatesKindFetchedAt = Index(
     'ix_exchange_rates_kind_fetched_at',
     'CREATE INDEX ix_exchange_rates_kind_fetched_at ON exchange_rates (kind, fetched_at)',
@@ -6391,6 +7510,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    accounts,
+    accountBalances,
     exchangeRates,
     expenseCategories,
     expenses,
@@ -6402,6 +7523,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     productPrices,
     syncOutbox,
     syncState,
+    ixAccountsUpdatedAt,
+    ixAccountBalancesAccountIdRecordedOnCreatedAt,
+    ixAccountBalancesCreatedAt,
     ixExchangeRatesKindFetchedAt,
     ixExchangeRatesKindValueDate,
     ixExpensesSpentOn,
@@ -6411,6 +7535,788 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
 }
 
+typedef $$AccountsTableCreateCompanionBuilder =
+    AccountsCompanion Function({
+      required String id,
+      required String name,
+      required String kind,
+      required String currency,
+      Value<DateTime?> deletedAt,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$AccountsTableUpdateCompanionBuilder =
+    AccountsCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String> kind,
+      Value<String> currency,
+      Value<DateTime?> deletedAt,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$AccountsTableReferences
+    extends BaseReferences<_$AppDatabase, $AccountsTable, AccountRow> {
+  $$AccountsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$AccountBalancesTable, List<AccountBalanceRow>>
+  _accountBalancesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.accountBalances,
+    aliasName: 'accounts__id__account_balances__account_id',
+  );
+
+  $$AccountBalancesTableProcessedTableManager get accountBalancesRefs {
+    final manager = $$AccountBalancesTableTableManager(
+      $_db,
+      $_db.accountBalances,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _accountBalancesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$AccountsTableFilterComposer
+    extends Composer<_$AppDatabase, $AccountsTable> {
+  $$AccountsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> accountBalancesRefs(
+    Expression<bool> Function($$AccountBalancesTableFilterComposer f) f,
+  ) {
+    final $$AccountBalancesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountBalances,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountBalancesTableFilterComposer(
+            $db: $db,
+            $table: $db.accountBalances,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AccountsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountsTable> {
+  $$AccountsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AccountsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountsTable> {
+  $$AccountsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> accountBalancesRefs<T extends Object>(
+    Expression<T> Function($$AccountBalancesTableAnnotationComposer a) f,
+  ) {
+    final $$AccountBalancesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountBalances,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountBalancesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accountBalances,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AccountsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AccountsTable,
+          AccountRow,
+          $$AccountsTableFilterComposer,
+          $$AccountsTableOrderingComposer,
+          $$AccountsTableAnnotationComposer,
+          $$AccountsTableCreateCompanionBuilder,
+          $$AccountsTableUpdateCompanionBuilder,
+          (AccountRow, $$AccountsTableReferences),
+          AccountRow,
+          PrefetchHooks Function({bool accountBalancesRefs})
+        > {
+  $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AccountsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AccountsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AccountsCompanion(
+                id: id,
+                name: name,
+                kind: kind,
+                currency: currency,
+                deletedAt: deletedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String kind,
+                required String currency,
+                Value<DateTime?> deletedAt = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => AccountsCompanion.insert(
+                id: id,
+                name: name,
+                kind: kind,
+                currency: currency,
+                deletedAt: deletedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AccountsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountBalancesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (accountBalancesRefs) db.accountBalances,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (accountBalancesRefs)
+                    await $_getPrefetchedData<
+                      AccountRow,
+                      $AccountsTable,
+                      AccountBalanceRow
+                    >(
+                      currentTable: table,
+                      referencedTable: $$AccountsTableReferences
+                          ._accountBalancesRefsTable(db),
+                      managerFromTypedResult: (p0) => $$AccountsTableReferences(
+                        db,
+                        table,
+                        p0,
+                      ).accountBalancesRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.accountId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AccountsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AccountsTable,
+      AccountRow,
+      $$AccountsTableFilterComposer,
+      $$AccountsTableOrderingComposer,
+      $$AccountsTableAnnotationComposer,
+      $$AccountsTableCreateCompanionBuilder,
+      $$AccountsTableUpdateCompanionBuilder,
+      (AccountRow, $$AccountsTableReferences),
+      AccountRow,
+      PrefetchHooks Function({bool accountBalancesRefs})
+    >;
+typedef $$AccountBalancesTableCreateCompanionBuilder =
+    AccountBalancesCompanion Function({
+      required String id,
+      required String accountId,
+      required Decimal amount,
+      required String currency,
+      required String recordedOn,
+      Value<Decimal?> bcvRateValue,
+      Value<String?> bcvRateDate,
+      Value<Decimal?> usdtRateValue,
+      Value<String?> usdtRateDate,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$AccountBalancesTableUpdateCompanionBuilder =
+    AccountBalancesCompanion Function({
+      Value<String> id,
+      Value<String> accountId,
+      Value<Decimal> amount,
+      Value<String> currency,
+      Value<String> recordedOn,
+      Value<Decimal?> bcvRateValue,
+      Value<String?> bcvRateDate,
+      Value<Decimal?> usdtRateValue,
+      Value<String?> usdtRateDate,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$AccountBalancesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $AccountBalancesTable,
+          AccountBalanceRow
+        > {
+  $$AccountBalancesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('account_balances__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AccountBalancesTableFilterComposer
+    extends Composer<_$AppDatabase, $AccountBalancesTable> {
+  $$AccountBalancesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get amount =>
+      $composableBuilder(
+        column: $table.amount,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recordedOn => $composableBuilder(
+    column: $table.recordedOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Decimal?, Decimal, String> get bcvRateValue =>
+      $composableBuilder(
+        column: $table.bcvRateValue,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get bcvRateDate => $composableBuilder(
+    column: $table.bcvRateDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Decimal?, Decimal, String> get usdtRateValue =>
+      $composableBuilder(
+        column: $table.usdtRateValue,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get usdtRateDate => $composableBuilder(
+    column: $table.usdtRateDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountBalancesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountBalancesTable> {
+  $$AccountBalancesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recordedOn => $composableBuilder(
+    column: $table.recordedOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bcvRateValue => $composableBuilder(
+    column: $table.bcvRateValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bcvRateDate => $composableBuilder(
+    column: $table.bcvRateDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get usdtRateValue => $composableBuilder(
+    column: $table.usdtRateValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get usdtRateDate => $composableBuilder(
+    column: $table.usdtRateDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountBalancesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountBalancesTable> {
+  $$AccountBalancesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get recordedOn => $composableBuilder(
+    column: $table.recordedOn,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<Decimal?, String> get bcvRateValue =>
+      $composableBuilder(
+        column: $table.bcvRateValue,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<String> get bcvRateDate => $composableBuilder(
+    column: $table.bcvRateDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<Decimal?, String> get usdtRateValue =>
+      $composableBuilder(
+        column: $table.usdtRateValue,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<String> get usdtRateDate => $composableBuilder(
+    column: $table.usdtRateDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountBalancesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AccountBalancesTable,
+          AccountBalanceRow,
+          $$AccountBalancesTableFilterComposer,
+          $$AccountBalancesTableOrderingComposer,
+          $$AccountBalancesTableAnnotationComposer,
+          $$AccountBalancesTableCreateCompanionBuilder,
+          $$AccountBalancesTableUpdateCompanionBuilder,
+          (AccountBalanceRow, $$AccountBalancesTableReferences),
+          AccountBalanceRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$AccountBalancesTableTableManager(
+    _$AppDatabase db,
+    $AccountBalancesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountBalancesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AccountBalancesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AccountBalancesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<Decimal> amount = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<String> recordedOn = const Value.absent(),
+                Value<Decimal?> bcvRateValue = const Value.absent(),
+                Value<String?> bcvRateDate = const Value.absent(),
+                Value<Decimal?> usdtRateValue = const Value.absent(),
+                Value<String?> usdtRateDate = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AccountBalancesCompanion(
+                id: id,
+                accountId: accountId,
+                amount: amount,
+                currency: currency,
+                recordedOn: recordedOn,
+                bcvRateValue: bcvRateValue,
+                bcvRateDate: bcvRateDate,
+                usdtRateValue: usdtRateValue,
+                usdtRateDate: usdtRateDate,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String accountId,
+                required Decimal amount,
+                required String currency,
+                required String recordedOn,
+                Value<Decimal?> bcvRateValue = const Value.absent(),
+                Value<String?> bcvRateDate = const Value.absent(),
+                Value<Decimal?> usdtRateValue = const Value.absent(),
+                Value<String?> usdtRateDate = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => AccountBalancesCompanion.insert(
+                id: id,
+                accountId: accountId,
+                amount: amount,
+                currency: currency,
+                recordedOn: recordedOn,
+                bcvRateValue: bcvRateValue,
+                bcvRateDate: bcvRateDate,
+                usdtRateValue: usdtRateValue,
+                usdtRateDate: usdtRateDate,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AccountBalancesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.accountId,
+                                referencedTable:
+                                    $$AccountBalancesTableReferences
+                                        ._accountIdTable(db),
+                                referencedColumn:
+                                    $$AccountBalancesTableReferences
+                                        ._accountIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AccountBalancesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AccountBalancesTable,
+      AccountBalanceRow,
+      $$AccountBalancesTableFilterComposer,
+      $$AccountBalancesTableOrderingComposer,
+      $$AccountBalancesTableAnnotationComposer,
+      $$AccountBalancesTableCreateCompanionBuilder,
+      $$AccountBalancesTableUpdateCompanionBuilder,
+      (AccountBalanceRow, $$AccountBalancesTableReferences),
+      AccountBalanceRow,
+      PrefetchHooks Function({bool accountId})
+    >;
 typedef $$ExchangeRatesTableCreateCompanionBuilder =
     ExchangeRatesCompanion Function({
       required String id,
@@ -10847,6 +12753,10 @@ typedef $$SyncStateTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $$AccountsTableTableManager get accounts =>
+      $$AccountsTableTableManager(_db, _db.accounts);
+  $$AccountBalancesTableTableManager get accountBalances =>
+      $$AccountBalancesTableTableManager(_db, _db.accountBalances);
   $$ExchangeRatesTableTableManager get exchangeRates =>
       $$ExchangeRatesTableTableManager(_db, _db.exchangeRates);
   $$ExpenseCategoriesTableTableManager get expenseCategories =>

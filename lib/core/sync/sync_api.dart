@@ -30,6 +30,9 @@ abstract interface class SyncApi {
   /// `POST path` with a JSON body, with the same error contract as [put].
   Future<SyncResponse> post(String path, Map<String, dynamic> body);
 
+  /// `PATCH path` with a JSON body, with the same error contract as [put].
+  Future<SyncResponse> patch(String path, Map<String, dynamic> body);
+
   /// `DELETE path`, with the same error contract as [put].
   Future<SyncResponse> delete(String path);
 
@@ -50,6 +53,10 @@ class DioSyncApi implements SyncApi {
   @override
   Future<SyncResponse> post(String path, Map<String, dynamic> body) =>
       _send(() => _dio.post<Object?>(path, data: body));
+
+  @override
+  Future<SyncResponse> patch(String path, Map<String, dynamic> body) =>
+      _send(() => _dio.patch<Object?>(path, data: body));
 
   @override
   Future<SyncResponse> delete(String path) =>
