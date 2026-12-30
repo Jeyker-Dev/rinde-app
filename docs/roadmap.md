@@ -20,10 +20,10 @@
 - Motor de cola offline (`core/sync`) acoplado al endpoint de cambios incrementales en `ahorra-api`.
 - Módulo de Gastos con escritura local y sincronización: resumen mensual USD/Bs, categorías por defecto y alta con conversión en vivo.
 
-## Fase 3 — Módulos restantes de v1 y bloqueo local (en curso)
+## Fase 3 — Módulos restantes de v1 y bloqueo local (completada)
 
-- Compras con memoria de precio, plantillas por tienda, recomendación de compras y metas: implementadas.
-- Pantalla de desbloqueo local (PIN/biometría): pendiente de la corrección de T4 y de la prueba en el teléfono de T5.
+- Compras con memoria de precio, plantillas por tienda, recomendación de compras, metas, tasas sin conexión y pantalla de desbloqueo local (PIN y huella).
+- Desbloqueo probado en el teléfono: T5 y huella aprobadas; el PIN se borra al cerrar sesión desde Configuración (S14).
 
 ## Referencias externas
 

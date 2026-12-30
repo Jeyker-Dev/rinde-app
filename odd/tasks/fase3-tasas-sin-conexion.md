@@ -17,13 +17,13 @@
 | F1 | S1 | Antigravity (`rinde`), prompt `odd/prompts/T7-refresh-rates.md` | hecha, revisada por Claude (analyze sin issues y 348 tests en verde) | `ca1b74d` |
 | F2 | S2, S3, S4 | Antigravity (`rinde`), prompt `odd/prompts/T9-offline-buy-rates.md` | hecha, revisada por Claude (analyze sin issues y 352 tests en verde; `isUsable` reemplazado por `hasUsableRates`) | `13908e3` |
 | F3 | S6 | Antigravity (`ahorra-api`), prompt `odd/prompts/T8-api-bought-totals-rate.md` | hecha en rama `fix/shopping-bought-totals-rate`, revisada por Claude (diff, pytest 356 verdes, ruff y mypy limpios); diferencial contra `main` reportada por Antigravity, no repetida | `efe7982` |
-| F4 | S5 | Antigravity (`ahorra-api`), prompt `odd/prompts/T10-api-buy-client-rates.md` | hecha en rama `feat/shopping-buy-client-rates` (apilada sobre `fix/shopping-bought-totals-rate`), revisada por Claude (pytest 373 verdes, ruff y mypy limpios). Sin merge ni deploy | `1294a30` |
+| F4 | S5 | Antigravity (`ahorra-api`), prompt `odd/prompts/T10-api-buy-client-rates.md` | hecha en rama `feat/shopping-buy-client-rates` (apilada sobre `fix/shopping-bought-totals-rate`), revisada por Claude (pytest 373 verdes, ruff y mypy limpios). Mezclada en `main` de `ahorra-api` | `1294a30` |
 | F4b | S5 | Antigravity (`rinde`), prompt `odd/prompts/T11-app-buy-send-rates.md` | hecha, revisada por Claude (analyze sin issues y 355 tests en verde). La app manda `bcv_rate`, `usdt_rate` y sus fechas en la acción `buy` | `0f04689` |
 | F5 | S8 | Antigravity (`rinde`), prompt `odd/prompts/T12-app-bought-totals-rate.md` | hecha, revisada por Claude (analyze sin issues y 364 tests en verde). Vista previa de cierre con duplicación de lógica, ver nota | `4ed8d4d` |
 
 F1 refresh de tasas en primer plano y al entrar a Compras. F3 totales de compras con la tasa guardada de cada compra (riesgo: contrato de la API; verificación independiente antes de cerrar). F2 y F4 quedan para después.
 
-- **S8** Decisión (2026-12-11, pendiente de confirmar al cerrar F5): en la app, los totales de comprados (`computeShoppingListTotals`) usan la tasa guardada de cada compra, igual que S6 en la API. Los pendientes siguen con la tasa de hoy. Si falta la tasa guardada de un comprado, su total queda `null`, no `0`. `computeShoppingCloseExpense` no cambia en esta fase.
+- **S8** Decisión (2026-12-11, confirmada por el usuario en L17): en la app, los totales de comprados (`computeShoppingListTotals`) usan la tasa guardada de cada compra, igual que S6 en la API. Los pendientes siguen con la tasa de hoy. Si falta la tasa guardada de un comprado, su total queda `null`, no `0`. `computeShoppingCloseExpense` no cambia en esta fase.
 
 ## Log
 
@@ -32,3 +32,4 @@ F1 refresh de tasas en primer plano y al entrar a Compras. F3 totales de compras
 - **L3** (2026-12-11) Usuario: "Sin límite". S7 queda confirmada.
 - **L5** (2026-12-11) Hallazgo al revisar los commits de recomendaciones: `isUsable` (`shopping_providers.dart`, línea 44) incluye `!isStale`, así que con tasas de más de 12 h se bloquea comprar. Ese es el origen del error del teléfono. Se incluye la corrección en F2. Usuario: "Sí, armar F2". Prompt en `odd/prompts/T9-offline-buy-rates.md`. Aviso: hasta que F4 esté lista, la API rechazará o recalculará las compras hechas sin tasa de hoy al sincronizar.
 - **L4** (2026-12-11) Usuario aprueba el plan: S6 confirmada (totales con la tasa guardada de cada compra). Orden: F1 y después F3 (API). F2, F4 después.
+- **L17** (2026-12-30) Usuario: "Sí, confirmo S8". Queda confirmada la regla de totales de compras con la tasa guardada de cada compra, y el comprado sin tasa guardada muestra `null`. Se actualiza la fila de F4: la API ya está en `main`.
