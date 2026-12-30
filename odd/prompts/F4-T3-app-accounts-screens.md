@@ -23,7 +23,7 @@ You are implementing the accounts screens in the Flutter app `rinde` (Dart packa
 ## Decisions already made (do not reopen)
 
 - One currency per account (`usd` or `ves`). The currency is chosen when the account is created and cannot be changed afterwards.
-- Balances are snapshots. A new balance stores the amount, the date, and the BCV and USDT rates in effect at the moment it is recorded. Old balances keep their rates.
+- Balances are snapshots. `AccountsRepository.recordBalance` keeps its contract (`accountId`, `amount`, `currency`, `recordedOn`). The repository itself stores the BCV and USDT rates in force for `recordedOn`, read from Drift. The sheet does not pass rates to the repository. This matches `ahorra-api`, which resolves the rates for `recorded_on`, so backdated entries get the rates of their own day. Do not change `lib/features/accounts/domain/`.
 - The screen shows each account's latest balance in its own currency, with its date. It does not show a total; that is Keystone #193.
 - Accounts without a balance show "sin registro" (no record), never zero.
 - Entry points: a row "Cuentas" in Settings opens `/accounts`. The Home total card (#193) will open the same screen later; do not touch Home in this task.
@@ -39,8 +39,8 @@ You are implementing the accounts screens in the Flutter app `rinde` (Dart packa
    - a button to record a balance for the account, opening `RecordBalanceSheet`;
    - loading, empty, and error states, following the goals screen.
 3. **`CreateAccountScreen`** in `lib/features/accounts/presentation/create_account_screen.dart`: name, kind (`cash`, `bank`, `binance`), and currency (`usd` or `ves`). Validation errors come from the domain rules and are shown next to the field. On success, the screen closes and the list shows the new account.
-4. **`RecordBalanceSheet`** in `lib/features/accounts/presentation/record_balance_sheet.dart`: amount and date, in the account's currency. Receives the current BCV and USDT rates as parameters and stores them with the balance. If a rate is missing, the balance is saved with that rate null, and the sheet says so. A negative amount or a wrong currency is rejected with the domain's named error.
-5. **Providers** in `lib/features/accounts/presentation/accounts_providers.dart`: a provider for the active accounts with their latest balances, and a provider that gives the sheet the current rates. The rates come from the composition layer in `lib/app/app_providers.dart`; do not import the rates feature from accounts.
+4. **`RecordBalanceSheet`** in `lib/features/accounts/presentation/record_balance_sheet.dart`: amount and date, in the account's currency. It receives the current BCV and USDT rates only to show them and to warn when one is missing (the same way `GoalsRatesSnapshot` is used). It calls `repository.recordBalance(accountId, amount, currency, recordedOn)` and does not pass rates. A negative amount or a wrong currency is rejected with the domain's named error.
+5. **Providers** in `lib/features/accounts/presentation/accounts_providers.dart`: a provider for the active accounts with their latest balances. Add `accountsRepositoryProvider` in `lib/app/app_providers.dart`, following `goalsRepositoryProvider`. The rates shown in the sheet come from the composition layer in `lib/app/app_providers.dart`; do not import the rates feature from accounts.
 6. **Settings entry**: one row "Cuentas" in `settings_screen.dart` that navigates to `/accounts`.
 7. **Do not** add the total on Home, the Binance connection, or any screen beyond these.
 
@@ -51,7 +51,7 @@ Use widget tests with a fake repository, as the goals and expenses screen tests 
 1. An account with no balance shows "sin registro" and not a zero amount.
 2. Creating an account with an empty name, or a name of 51 characters, shows the error and writes nothing.
 3. Creating an account with a valid name, kind, and currency adds it to the list.
-4. Recording a balance writes one balance and calls the repository with the rates passed in.
+4. Recording a balance calls `repository.recordBalance` once with the account id, amount, currency, and date, and no rate arguments. A Drift-backed test shows the stored rates are the ones in force for `recordedOn` and that they are null when no rate exists for that day.
 5. A negative amount is rejected in the sheet and nothing is saved.
 6. Recording a balance in an account whose currency is `ves` keeps that currency; the sheet does not offer `usd`.
 7. Renaming an account updates the row; a name of 51 characters is rejected.
@@ -63,5 +63,5 @@ Use widget tests with a fake repository, as the goals and expenses screen tests 
 - `flutter analyze` has no issues and `flutter test` is all green.
 - Format only the files you create or change; do not run `dart format` on the whole repo.
 - No new dependencies. No generated file is edited by hand; if a generated file changes, it is regenerated with `dart run build_runner build --delete-conflicting-outputs`.
-- Commit on `feat/accounts-screens`, with a Conventional Commit title, for example `feat(accounts): add accounts list, create account and record balance`. The body explains what changed and why (rates passed in from the composition layer, snapshot balances, "sin registro" instead of zero). No `Co-Authored-By` line.
+- Commit on `feat/accounts-screens`, with a Conventional Commit title, for example `feat(accounts): add accounts list, create account and record balance`. The body explains what changed and why (the repository snapshots the rates in force for the balance date, the sheet only shows them, "sin registro" instead of zero). No `Co-Authored-By` line.
 - Reply with the commit hash, the files, the analyze and test tails, which tests above you covered, and anything you could not do. Say explicitly that the Home total is not part of this task.
