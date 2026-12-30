@@ -28,10 +28,10 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 | T2 | S1, S2, S5, S6 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `34b5c8a` |
 | T3 | S7 | Antigravity | hecha, revisada por Claude (analyze y tests en verde; build de Android sin verificar) | `015c651` |
 | T4 | S9, S10 | Antigravity | hecha, revisada por Claude (analyze y tests en verde); su corrección quedó incluida en T5 (L10) | `20b8d69` |
-| T5 | S11 | Antigravity | hecha, revisada por Claude (analyze sin issues y 177 tests en verde); pendiente: probar en el teléfono | `1394912` |
+| T5 | S11 | Antigravity | hecha, revisada por Claude (analyze sin issues y 177 tests en verde); probada en el teléfono por el usuario: todo bien | `1394912` |
 | T6 | S12, S13, S14, S15 | Antigravity | hecha, revisada por Claude (analyze y tests en verde) | `b205422` |
 | T7 | S14 | Antigravity | hecha, revisada por Claude (analyze sin issues y 171 tests en verde); se quitó el menú de cuenta de Home | `1e71f4d` |
-| — | S8 | decisión pendiente, no es tarea: ¿el PIN sobrevive al cierre de sesión? (L10) | pendiente de decisión | — |
+| — | S8 | resuelta por S14: el cierre de sesión en Configuración borra tokens y PIN (confirmado en L15) | cerrada | — |
 
 ## Log
 
@@ -49,3 +49,4 @@ Objetivo: bloquear la app al volver de segundo plano con PIN de 4 dígitos o hue
 - **L9** (2026-12-01) Revisión de T4 (`20b8d69`): analyze sin issues y 164 tests en verde, corridos por Claude. Crear PIN después del primer login con "Skip for now", y la opción "Create PIN" / "Change PIN" en `/settings`, enlazada desde un botón en Home. Pendiente: reconstruir el APK y probar el flujo completo en el teléfono.
 - **L7** (2026-12-01) Build de Android verificado por Claude: `flutter build apk --debug` terminó con exit 0 y generó `build/app/outputs/flutter-apk/app-debug.apk` (166 MB). Sigue pendiente la prueba de la huella en un dispositivo real.
 - **L6** (2026-11-30) Revisión de T3 (`015c651`): analyze sin issues y 154 tests en verde, corridos por Claude. `local_auth` ^3.0.2 aprobado; `MainActivity` pasa a `FlutterFragmentActivity` y se agrega `USE_BIOMETRIC`. El test de arquitectura se reformateó y agrega tres prefijos prohibidos en `domain/`; no se debilitó ninguna regla. Pendiente: el build de Android no se verificó (Antigravity reportó un bloqueo de `assembleDebug`, probablemente licencias del SDK sin aceptar) y la huella no se probó en hardware real. Hay que correr `flutter doctor --android-licenses` y `flutter build apk --debug` antes de cerrar la fase.
+- **L15** (2026-12-30) Usuario: "Sí, confirmo que el cierre de sesión borre el PIN". Queda confirmado S14 también para el PIN: el cierre de sesión en Configuración borra tokens y PIN. Cierra la decisión abierta de S8 (L10). Pendiente solo la prueba de huella (#108 la marca como no probada).
