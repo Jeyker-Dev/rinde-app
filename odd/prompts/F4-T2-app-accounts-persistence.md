@@ -4,7 +4,7 @@ Copy everything below the line into Antigravity, with the workspace open at the 
 
 Branch: create `feat/accounts-persistence` from `master` and work only there. Do not push, do not merge, do not touch `master`.
 
-Prerequisite: the API part (`feat/accounts-persistence` in `ahorra-api`) is merged into `main` and deployed to the VPS. Do not start this task before that. Also `master` at `f8302a4` or later, with `flutter analyze` and `flutter test` green on it.
+Prerequisite: the API part is merged into `ahorra-api` `main` at `8383871` and deployed to the VPS (done). `master` at `e6611e5` or later, with `flutter analyze` and `flutter test` green on it. The local Drift schema is at version 6 (`lib/core/db/app_database.dart`); this task moves it to 7.
 
 ---
 
