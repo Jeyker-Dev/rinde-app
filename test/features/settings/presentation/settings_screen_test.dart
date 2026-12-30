@@ -62,12 +62,18 @@ Widget _buildSettingsRouterApp(
         builder: (context, state) => const Scaffold(body: Text('Login target')),
       ),
       GoRoute(
+        path: '/accounts',
+        builder: (context, state) =>
+            const Scaffold(body: Text('Accounts target')),
+      ),
+      GoRoute(
         path: '/settings',
         builder: (context, state) => Consumer(
           builder: (context, ref, _) {
             final hasPin = ref.watch(hasPinProvider).value ?? false;
             return SettingsScreen(
               hasPin: hasPin,
+              onOpenAccounts: () => context.push('/accounts'),
               onConfigurePin: () => context.push('/settings/pin'),
               onLogOut: () async {
                 await ref.read(authStateProvider.notifier).signOut();
@@ -167,6 +173,7 @@ void main() {
           theme: AhorraTheme.light(),
           home: SettingsScreen(
             hasPin: true,
+            onOpenAccounts: () {},
             onConfigurePin: () {},
             onLogOut: () {},
           ),
@@ -218,4 +225,18 @@ void main() {
       expect(find.text('Login target'), findsOneWidget);
     },
   );
+
+  testWidgets('tapping Cuentas in Settings opens the accounts list', (
+    tester,
+  ) async {
+    final pinStore = _FakePinStore();
+    await tester.pumpWidget(_buildSettingsRouterApp(pinStore));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cuentas'), findsOneWidget);
+    await tester.tap(find.text('Cuentas'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Accounts target'), findsOneWidget);
+  });
 }

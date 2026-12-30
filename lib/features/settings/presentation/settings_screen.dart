@@ -6,11 +6,13 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.hasPin,
+    required this.onOpenAccounts,
     required this.onConfigurePin,
     required this.onLogOut,
   });
 
   final bool hasPin;
+  final VoidCallback onOpenAccounts;
   final VoidCallback onConfigurePin;
   final VoidCallback onLogOut;
 
@@ -55,6 +57,17 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  ListTile(
+                    minTileHeight: 56,
+                    leading: Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('Cuentas'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: onOpenAccounts,
+                  ),
+                  const Divider(height: 1),
                   ListTile(
                     minTileHeight: 56,
                     leading: Icon(

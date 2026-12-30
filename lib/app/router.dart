@@ -1,6 +1,9 @@
 import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/app/app_shell.dart';
 import 'package:ahorra_app/core/money/money_format.dart';
+import 'package:ahorra_app/features/accounts/presentation/accounts_screen.dart';
+import 'package:ahorra_app/features/accounts/presentation/create_account_screen.dart';
+import 'package:ahorra_app/features/accounts/presentation/record_balance_sheet.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/create_pin_screen.dart';
 import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
@@ -42,6 +45,8 @@ abstract final class AppRoutes {
   static String shoppingListDetailPath(String listId) => '/shopping/$listId';
   static const expenses = '/expenses';
   static const addExpense = '/expenses/add';
+  static const accounts = '/accounts';
+  static const createAccount = '/accounts/new';
   static const goals = '/goals';
   static const createGoal = '/goals/new';
   static const rates = '/rates';
@@ -191,6 +196,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: AppRoutes.accounts,
+        builder: (context, state) => const _AccountsContainer(),
+      ),
+      GoRoute(
+        path: AppRoutes.createAccount,
+        builder: (context, state) => const _CreateAccountContainer(),
+      ),
+      GoRoute(
         path: AppRoutes.createGoal,
         builder: (context, state) => const _CreateGoalContainer(),
       ),
@@ -275,6 +288,42 @@ class _ExpensesContainer extends ConsumerWidget {
       onOpenRates: () => context.push(AppRoutes.rates),
       onAddExpense: () => context.push(AppRoutes.addExpense),
       onRefresh: ref.watch(syncTriggerProvider),
+    );
+  }
+}
+
+class _AccountsContainer extends ConsumerWidget {
+  const _AccountsContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repository = ref.watch(accountsRepositoryProvider);
+    final rates = ref.watch(accountsRatesProvider);
+    final today = caracasToday(ref.watch(currentTimeProvider));
+
+    return AccountsScreen(
+      repository: repository,
+      onCreateAccount: () => context.push(AppRoutes.createAccount),
+      onRecordBalance: (account) => showRecordBalanceSheet(
+        context: context,
+        account: account,
+        repository: repository,
+        rates: rates,
+        today: today,
+      ),
+      onRefresh: ref.watch(syncTriggerProvider),
+    );
+  }
+}
+
+class _CreateAccountContainer extends ConsumerWidget {
+  const _CreateAccountContainer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return CreateAccountScreen(
+      repository: ref.watch(accountsRepositoryProvider),
+      onSaved: () => context.pop(),
     );
   }
 }
@@ -393,6 +442,7 @@ class _SettingsContainer extends ConsumerWidget {
 
     return SettingsScreen(
       hasPin: hasPin,
+      onOpenAccounts: () => context.push(AppRoutes.accounts),
       onConfigurePin: () => context.push(AppRoutes.settingsPin),
       onLogOut: () => ref.read(authStateProvider.notifier).signOut(),
     );

@@ -7,6 +7,11 @@ import 'package:ahorra_app/core/sync/sync_api.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
 import 'package:ahorra_app/core/sync/sync_queue.dart';
 import 'package:ahorra_app/features/accounts/data/account_sync_handlers.dart';
+import 'package:ahorra_app/features/accounts/data/drift_accounts_repository.dart';
+import 'package:ahorra_app/features/accounts/domain/account.dart';
+import 'package:ahorra_app/features/accounts/domain/account_balance.dart';
+import 'package:ahorra_app/features/accounts/domain/accounts_repository.dart';
+import 'package:ahorra_app/features/accounts/presentation/accounts_providers.dart';
 import 'package:ahorra_app/features/auth/data/auth_session_delegate.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
 import 'package:ahorra_app/features/auth/presentation/lock_providers.dart';
@@ -175,6 +180,108 @@ class _SyncOnWriteExpensesRepository implements ExpensesRepository {
   Future<void> ensureDefaultCategories() async {
     await _inner.ensureDefaultCategories();
     unawaited(_onWrite());
+  }
+}
+
+/// Bridges `features/rates` into `features/accounts` without cross-feature imports.
+final accountsRatesProvider = Provider<AccountsRatesSnapshot>((ref) {
+  final now = ref.watch(currentTimeProvider);
+  final current =
+      ref.watch(currentRatesProvider).value ??
+      const CurrentRatesSnapshot(bcv: null, usdt: null);
+  final refreshState = ref.watch(ratesRefreshControllerProvider);
+  final oldestFetched = oldestCurrentFetchedAt(current);
+  final isStale = isRateStale(oldestFetchedAt: oldestFetched, now: now);
+
+  return AccountsRatesSnapshot(
+    bcvValue: current.bcv?.value,
+    usdtValue: current.usdt?.value,
+    ageText: oldestFetched == null
+        ? 'No data'
+        : formatRateAge(oldestFetched, now),
+    isStale: isStale,
+    isOfflineFallback: refreshState.isOfflineFallback,
+  );
+});
+
+/// Offline-first repository for accounts and balance snapshots.
+final accountsRepositoryProvider = Provider<AccountsRepository>((ref) {
+  final inner = DriftAccountsRepository(
+    database: ref.watch(appDatabaseProvider),
+    syncQueue: ref.watch(syncQueueProvider),
+  );
+  return _SyncOnWriteAccountsRepository(
+    inner: inner,
+    onWrite: ref.watch(syncTriggerProvider),
+  );
+});
+
+class _SyncOnWriteAccountsRepository implements AccountsRepository {
+  _SyncOnWriteAccountsRepository({
+    required AccountsRepository inner,
+    required Future<void> Function() onWrite,
+  }) : _inner = inner,
+       _onWrite = onWrite;
+
+  final AccountsRepository _inner;
+  final Future<void> Function() _onWrite;
+
+  @override
+  Stream<List<Account>> watchActiveAccounts() => _inner.watchActiveAccounts();
+
+  @override
+  Stream<Map<String, AccountBalance>> watchLatestBalances() =>
+      _inner.watchLatestBalances();
+
+  @override
+  Future<Account> createAccount({
+    required String name,
+    required AccountKind kind,
+    required AccountCurrency currency,
+  }) async {
+    final created = await _inner.createAccount(
+      name: name,
+      kind: kind,
+      currency: currency,
+    );
+    unawaited(_onWrite());
+    return created;
+  }
+
+  @override
+  Future<Account> renameAccount({
+    required String accountId,
+    required String name,
+  }) async {
+    final updated = await _inner.renameAccount(
+      accountId: accountId,
+      name: name,
+    );
+    unawaited(_onWrite());
+    return updated;
+  }
+
+  @override
+  Future<void> deleteAccount(String accountId) async {
+    await _inner.deleteAccount(accountId);
+    unawaited(_onWrite());
+  }
+
+  @override
+  Future<AccountBalance> recordBalance({
+    required String accountId,
+    required Decimal amount,
+    required AccountCurrency currency,
+    required DateTime recordedOn,
+  }) async {
+    final created = await _inner.recordBalance(
+      accountId: accountId,
+      amount: amount,
+      currency: currency,
+      recordedOn: recordedOn,
+    );
+    unawaited(_onWrite());
+    return created;
   }
 }
 
