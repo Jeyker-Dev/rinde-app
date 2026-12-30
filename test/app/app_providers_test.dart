@@ -4,9 +4,16 @@ import 'dart:typed_data';
 import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/db/app_database.dart';
 import 'package:ahorra_app/core/db/database_provider.dart';
+import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
+import 'package:ahorra_app/features/accounts/domain/account.dart';
+import 'package:ahorra_app/features/accounts/domain/account_balance.dart';
+import 'package:ahorra_app/features/accounts/domain/accounts_repository.dart';
+import 'package:ahorra_app/features/accounts/domain/available_balance.dart';
+import 'package:ahorra_app/features/accounts/presentation/accounts_providers.dart';
 import 'package:ahorra_app/features/expenses/domain/default_categories.dart';
 import 'package:ahorra_app/features/goals/domain/goal.dart';
+import 'package:ahorra_app/features/home/presentation/available_balance_card.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
 import 'package:ahorra_app/features/shopping/domain/product.dart';
@@ -16,6 +23,48 @@ import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+class _FakeAccountsRepository implements AccountsRepository {
+  _FakeAccountsRepository({
+    required this.accounts,
+    required this.latestBalances,
+  });
+
+  final List<Account> accounts;
+  final Map<String, AccountBalance> latestBalances;
+
+  @override
+  Stream<List<Account>> watchActiveAccounts() => Stream.value(accounts);
+
+  @override
+  Stream<Map<String, AccountBalance>> watchLatestBalances() =>
+      Stream.value(latestBalances);
+
+  @override
+  Future<Account> createAccount({
+    required String name,
+    required AccountKind kind,
+    required AccountCurrency currency,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Account> renameAccount({
+    required String accountId,
+    required String name,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteAccount(String accountId) => throw UnimplementedError();
+
+  @override
+  Future<AccountBalance> recordBalance({
+    required String accountId,
+    required Decimal amount,
+    required AccountCurrency currency,
+    required DateTime recordedOn,
+  }) => throw UnimplementedError();
+}
 
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(this.onFetch);
@@ -379,4 +428,184 @@ void main() {
       expect(closePostIdx, greaterThan(expensePutIdx));
     },
   );
+
+  group('homeAvailableSummaryProvider', () {
+    setUpAll(() async {
+      await initializeDateFormatting('es_VE');
+    });
+
+    final now = DateTime.utc(2026, 12, 30, 12);
+    final usdAccount = Account(
+      id: 'acc-usd',
+      name: 'Cash USD',
+      kind: AccountKind.cash,
+      currency: AccountCurrency.usd,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final vesAccount = Account(
+      id: 'acc-ves',
+      name: 'Bank Bs',
+      kind: AccountKind.bank,
+      currency: AccountCurrency.ves,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final emptyAccount = Account(
+      id: 'acc-empty',
+      name: 'Reserve',
+      kind: AccountKind.cash,
+      currency: AccountCurrency.usd,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final usdBalance = AccountBalance(
+      id: 'bal-usd',
+      accountId: usdAccount.id,
+      amount: Decimal.parse('100.00'),
+      currency: AccountCurrency.usd,
+      recordedOn: DateTime.utc(2026, 12, 29),
+      bcvRateValue: Decimal.parse('200.00'),
+      usdtRateValue: Decimal.parse('250.00'),
+      createdAt: now,
+    );
+    final vesBalance = AccountBalance(
+      id: 'bal-ves',
+      accountId: vesAccount.id,
+      amount: Decimal.parse('2200.00'),
+      currency: AccountCurrency.ves,
+      recordedOn: DateTime.utc(2026, 12, 29),
+      bcvRateValue: Decimal.parse('200.00'),
+      usdtRateValue: Decimal.parse('250.00'),
+      createdAt: now,
+    );
+
+    Future<HomeAvailableSummary> readSummary(
+      ProviderContainer container,
+    ) async {
+      final sub = container.listen(homeAvailableSummaryProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      return sub.read().requireValue;
+    }
+
+    test(
+      'matches computeAvailableBalance with current rates and tracks accounts sin registro',
+      () async {
+        final bcv = Decimal.parse('220.00');
+        final usdt = Decimal.parse('300.00');
+        final accounts = [usdAccount, vesAccount, emptyAccount];
+        final balances = {usdAccount.id: usdBalance, vesAccount.id: vesBalance};
+        final expected = computeAvailableBalance(
+          accounts,
+          balances.values.toList(),
+          bcvRate: bcv,
+          usdtRate: usdt,
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            accountsRepositoryProvider.overrideWithValue(
+              _FakeAccountsRepository(
+                accounts: accounts,
+                latestBalances: balances,
+              ),
+            ),
+            accountsRatesProvider.overrideWithValue(
+              AccountsRatesSnapshot(
+                bcvValue: bcv,
+                usdtValue: usdt,
+                ageText: '1 h ago',
+                isStale: false,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final summary = await readSummary(container);
+
+        expect(summary.isEmpty, isFalse);
+        expect(summary.activeAccountsCount, 3);
+        expect(
+          summary.accountsWithoutBalanceCount,
+          expected.accountsWithoutBalance.length,
+        );
+        expect(summary.usdText, formatVeDecimal(expected.totalUsd!));
+        expect(summary.bcvBsText, formatVeDecimal(expected.totalVes!));
+        expect(summary.usdtBsText, formatVeDecimal(expected.totalVesUsdt!));
+      },
+    );
+
+    test('returns dash for USDT Bs line when USDT rate is missing', () async {
+      final bcv = Decimal.parse('220.00');
+      final accounts = [usdAccount, vesAccount];
+      final balances = {usdAccount.id: usdBalance, vesAccount.id: vesBalance};
+      final expected = computeAvailableBalance(
+        accounts,
+        balances.values.toList(),
+        bcvRate: bcv,
+        usdtRate: null,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          accountsRepositoryProvider.overrideWithValue(
+            _FakeAccountsRepository(
+              accounts: accounts,
+              latestBalances: balances,
+            ),
+          ),
+          accountsRatesProvider.overrideWithValue(
+            AccountsRatesSnapshot(
+              bcvValue: bcv,
+              usdtValue: null,
+              ageText: '1 h ago',
+              isStale: false,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final summary = await readSummary(container);
+
+      expect(summary.usdText, formatVeDecimal(expected.totalUsd!));
+      expect(summary.bcvBsText, formatVeDecimal(expected.totalVes!));
+      expect(expected.totalVesUsdt, isNull);
+      expect(summary.usdtBsText, '—');
+    });
+
+    test('returns empty summary when there are no active accounts', () async {
+      final container = ProviderContainer(
+        overrides: [
+          accountsRepositoryProvider.overrideWithValue(
+            _FakeAccountsRepository(
+              accounts: const [],
+              latestBalances: const {},
+            ),
+          ),
+          accountsRatesProvider.overrideWithValue(
+            AccountsRatesSnapshot(
+              bcvValue: Decimal.parse('220.00'),
+              usdtValue: Decimal.parse('300.00'),
+              ageText: '1 h ago',
+              isStale: false,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final summary = await readSummary(container);
+
+      expect(summary.isEmpty, isTrue);
+      expect(summary.activeAccountsCount, 0);
+      expect(summary.accountsWithoutBalanceCount, 0);
+      expect(summary.usdText, '—');
+      expect(summary.bcvBsText, '—');
+      expect(summary.usdtBsText, '—');
+    });
+  });
 }

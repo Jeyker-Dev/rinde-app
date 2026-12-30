@@ -1,4 +1,6 @@
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
+import 'package:ahorra_app/core/ui/keep_together.dart';
+import 'package:ahorra_app/features/home/presentation/available_balance_card.dart';
 import 'package:ahorra_app/features/home/presentation/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +38,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Outdated rate · last: 14 h ago'), findsOneWidget);
+      expect(find.byType(AvailableBalanceCard), findsNothing);
+      expect(find.text('Disponible'), findsNothing);
       expect(find.byTooltip('Account menu'), findsNothing);
       expect(find.text('Sign out'), findsNothing);
       expect(
@@ -52,6 +56,48 @@ void main() {
 
       await tester.tap(find.byTooltip('Settings'));
       expect(openSettingsCalled, isTrue);
+    },
+  );
+
+  testWidgets(
+    'HomeScreen shows AvailableBalanceCard under RateChip and triggers onOpenAccounts',
+    (tester) async {
+      var openAccountsCalled = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AhorraTheme.light(),
+          home: HomeScreen(
+            rates: const HomeRatesSummary(
+              bcvText: '220,00',
+              usdtText: '300,00',
+              ageText: '1 h ago',
+              isStale: false,
+              isOfflineFallback: false,
+            ),
+            availableBalance: const HomeAvailableSummary(
+              usdText: '110,00',
+              bcvBsText: '24.200,00',
+              usdtBsText: '32.200,00',
+              accountsWithoutBalanceCount: 0,
+              activeAccountsCount: 2,
+              isEmpty: false,
+            ),
+            onOpenRates: () {},
+            onOpenAccounts: () => openAccountsCalled = true,
+            onOpenSettings: () {},
+            onRefreshRates: () async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AvailableBalanceCard), findsOneWidget);
+      expect(find.text('Disponible'), findsOneWidget);
+      expect(find.text(keepTogether('\$ 110,00')), findsOneWidget);
+
+      await tester.tap(find.byType(AvailableBalanceCard));
+      expect(openAccountsCalled, isTrue);
     },
   );
 }

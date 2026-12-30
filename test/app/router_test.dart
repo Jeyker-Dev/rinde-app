@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:ahorra_app/app/app.dart';
 import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
+import 'package:ahorra_app/core/ui/keep_together.dart';
+import 'package:ahorra_app/features/accounts/domain/account.dart';
+import 'package:ahorra_app/features/accounts/domain/account_balance.dart';
+import 'package:ahorra_app/features/accounts/domain/accounts_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
 import 'package:ahorra_app/features/auth/domain/biometric_authenticator.dart';
@@ -17,6 +21,7 @@ import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:ahorra_app/features/goals/domain/goal_contribution.dart';
 import 'package:ahorra_app/features/goals/domain/goals_repository.dart';
 import 'package:ahorra_app/features/goals/presentation/create_goal_screen.dart';
+import 'package:ahorra_app/features/home/presentation/available_balance_card.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rates_repository.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -32,6 +37,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
+class _RouterFakeAccountsRepository implements AccountsRepository {
+  _RouterFakeAccountsRepository({
+    this.accounts = const [],
+    this.latestBalances = const {},
+  });
+
+  final List<Account> accounts;
+  final Map<String, AccountBalance> latestBalances;
+
+  @override
+  Stream<List<Account>> watchActiveAccounts() => Stream.value(accounts);
+
+  @override
+  Stream<Map<String, AccountBalance>> watchLatestBalances() =>
+      Stream.value(latestBalances);
+
+  @override
+  Future<Account> createAccount({
+    required String name,
+    required AccountKind kind,
+    required AccountCurrency currency,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Account> renameAccount({
+    required String accountId,
+    required String name,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteAccount(String accountId) => throw UnimplementedError();
+
+  @override
+  Future<AccountBalance> recordBalance({
+    required String accountId,
+    required Decimal amount,
+    required AccountCurrency currency,
+    required DateTime recordedOn,
+  }) => throw UnimplementedError();
+}
 
 class _RouterFakeAuthRepository implements AuthRepository {
   _RouterFakeAuthRepository(this._hasTokens);
@@ -474,6 +520,9 @@ void main() {
           ratesRepositoryProvider.overrideWithValue(
             _RouterFakeRatesRepository(),
           ),
+          accountsRepositoryProvider.overrideWithValue(
+            _RouterFakeAccountsRepository(),
+          ),
           expensesRepositoryProvider.overrideWithValue(expensesRepository),
           syncEngineProvider.overrideWithValue(syncEngine),
           clockProvider.overrideWithValue(
@@ -510,6 +559,9 @@ void main() {
             pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(expensesRepository),
             goalsRepositoryProvider.overrideWithValue(
@@ -586,6 +638,9 @@ void main() {
           ratesRepositoryProvider.overrideWithValue(
             _RouterFakeRatesRepository(),
           ),
+          accountsRepositoryProvider.overrideWithValue(
+            _RouterFakeAccountsRepository(),
+          ),
           expensesRepositoryProvider.overrideWithValue(expensesRepository),
           syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
           clockProvider.overrideWithValue(
@@ -625,6 +680,9 @@ void main() {
             ),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
@@ -679,6 +737,9 @@ void main() {
             ),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
@@ -748,6 +809,9 @@ void main() {
           ratesRepositoryProvider.overrideWithValue(
             _RouterFakeRatesRepository(),
           ),
+          accountsRepositoryProvider.overrideWithValue(
+            _RouterFakeAccountsRepository(),
+          ),
           expensesRepositoryProvider.overrideWithValue(
             _RouterFakeExpensesRepository(),
           ),
@@ -790,6 +854,9 @@ void main() {
             ),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
@@ -889,6 +956,9 @@ void main() {
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
+            ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
             ),
@@ -945,6 +1015,9 @@ void main() {
             ),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
@@ -1004,6 +1077,9 @@ void main() {
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
+            ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
             ),
@@ -1055,6 +1131,9 @@ void main() {
           ),
           ratesRepositoryProvider.overrideWithValue(
             _RouterFakeRatesRepository(),
+          ),
+          accountsRepositoryProvider.overrideWithValue(
+            _RouterFakeAccountsRepository(),
           ),
           expensesRepositoryProvider.overrideWithValue(
             _RouterFakeExpensesRepository(),
@@ -1111,6 +1190,9 @@ void main() {
             pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
@@ -1184,6 +1266,9 @@ void main() {
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
+            ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
             ),
@@ -1234,6 +1319,9 @@ void main() {
             pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
             ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
@@ -1306,6 +1394,9 @@ void main() {
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
+            ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
             ),
@@ -1371,6 +1462,9 @@ void main() {
             ratesRepositoryProvider.overrideWithValue(
               _RouterFakeRatesRepository(),
             ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
+            ),
             expensesRepositoryProvider.overrideWithValue(
               _RouterFakeExpensesRepository(),
             ),
@@ -1402,6 +1496,139 @@ void main() {
 
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.text('No shopping lists yet'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping AvailableBalanceCard on Home navigates to /accounts without bottom bar',
+    (tester) async {
+      final now = DateTime.utc(2026, 11, 25, 16, 0);
+      final usdAccount = Account(
+        id: 'acc-usd',
+        name: 'Cash USD',
+        kind: AccountKind.cash,
+        currency: AccountCurrency.usd,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final vesAccount = Account(
+        id: 'acc-ves',
+        name: 'Bank Bs',
+        kind: AccountKind.bank,
+        currency: AccountCurrency.ves,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final accountsRepository = _RouterFakeAccountsRepository(
+        accounts: [usdAccount, vesAccount],
+        latestBalances: {
+          usdAccount.id: AccountBalance(
+            id: 'bal-usd',
+            accountId: usdAccount.id,
+            amount: Decimal.parse('100.00'),
+            currency: AccountCurrency.usd,
+            recordedOn: DateTime.utc(2026, 11, 25),
+            createdAt: now,
+          ),
+          vesAccount.id: AccountBalance(
+            id: 'bal-ves',
+            accountId: vesAccount.id,
+            amount: Decimal.parse('2200.00'),
+            currency: AccountCurrency.ves,
+            recordedOn: DateTime.utc(2026, 11, 25),
+            createdAt: now,
+          ),
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(accountsRepository),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(
+              _RouterFakeGoalsRepository(),
+            ),
+            shoppingRepositoryProvider.overrideWithValue(
+              _RouterFakeShoppingRepository(),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AvailableBalanceCard), findsOneWidget);
+      expect(find.text('Disponible'), findsOneWidget);
+      expect(find.text(keepTogether('\$ 110,00')), findsOneWidget);
+      expect(find.text(keepTogether('Bs 24.200,00')), findsOneWidget);
+      expect(find.text(keepTogether('Bs 32.200,00')), findsOneWidget);
+
+      await tester.tap(find.byType(AvailableBalanceCard));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Accounts'), findsOneWidget);
+      expect(find.text('Cash USD'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping empty-state button in AvailableBalanceCard on Home navigates to /accounts',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _RouterFakeAuthRepository(true),
+            ),
+            pinStoreProvider.overrideWithValue(_RouterFakePinStore()),
+            ratesRepositoryProvider.overrideWithValue(
+              _RouterFakeRatesRepository(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              _RouterFakeAccountsRepository(),
+            ),
+            expensesRepositoryProvider.overrideWithValue(
+              _RouterFakeExpensesRepository(),
+            ),
+            goalsRepositoryProvider.overrideWithValue(
+              _RouterFakeGoalsRepository(),
+            ),
+            shoppingRepositoryProvider.overrideWithValue(
+              _RouterFakeShoppingRepository(),
+            ),
+            syncEngineProvider.overrideWithValue(_RouterFakeSyncEngine()),
+            clockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 17, 0),
+            ),
+          ],
+          child: const AhorraApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("You don't have any accounts yet."), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Go to accounts'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Accounts'), findsOneWidget);
+      expect(find.text("You don't have any accounts yet"), findsOneWidget);
     },
   );
 }

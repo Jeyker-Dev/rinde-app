@@ -1,6 +1,7 @@
 import 'package:ahorra_app/core/ui/ahorra_theme.dart';
 import 'package:ahorra_app/core/ui/rate_chip.dart';
 import 'package:ahorra_app/core/ui/stale_rate_banner.dart';
+import 'package:ahorra_app/features/home/presentation/available_balance_card.dart';
 import 'package:flutter/material.dart';
 
 /// Snapshot of exchange-rate display values rendered by [HomeScreen].
@@ -20,18 +21,22 @@ class HomeRatesSummary {
   final bool isOfflineFallback;
 }
 
-/// Home tab showing the latest exchange rates.
+/// Home tab showing the latest exchange rates and optional available balance.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.rates,
+    this.availableBalance,
     required this.onOpenRates,
+    this.onOpenAccounts,
     required this.onOpenSettings,
     required this.onRefreshRates,
   });
 
   final HomeRatesSummary rates;
+  final HomeAvailableSummary? availableBalance;
   final VoidCallback onOpenRates;
+  final VoidCallback? onOpenAccounts;
   final VoidCallback onOpenSettings;
   final Future<void> Function() onRefreshRates;
 
@@ -71,6 +76,13 @@ class HomeScreen extends StatelessWidget {
             ] else if (rates.isStale) ...[
               const SizedBox(height: 12),
               StaleRateBanner.outdated(ageText: rates.ageText),
+            ],
+            if (availableBalance != null) ...[
+              const SizedBox(height: 16),
+              AvailableBalanceCard(
+                summary: availableBalance!,
+                onTap: onOpenAccounts,
+              ),
             ],
             const SizedBox(height: 16),
             Container(

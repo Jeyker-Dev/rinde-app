@@ -237,6 +237,7 @@ class _HomeContainer extends ConsumerWidget {
         ref.watch(currentRatesProvider).value ??
         const CurrentRatesSnapshot(bcv: null, usdt: null);
     final refreshState = ref.watch(ratesRefreshControllerProvider);
+    final availableBalance = ref.watch(homeAvailableSummaryProvider).value;
 
     final oldestFetched = oldestCurrentFetchedAt(current);
     final isStale = isRateStale(oldestFetchedAt: oldestFetched, now: now);
@@ -255,7 +256,9 @@ class _HomeContainer extends ConsumerWidget {
         isStale: isStale,
         isOfflineFallback: refreshState.isOfflineFallback,
       ),
+      availableBalance: availableBalance,
       onOpenRates: () => context.push(AppRoutes.rates),
+      onOpenAccounts: () => context.push(AppRoutes.accounts),
       onOpenSettings: () => context.push(AppRoutes.settings),
       onRefreshRates: () =>
           ref.read(ratesRefreshControllerProvider.notifier).refresh(),

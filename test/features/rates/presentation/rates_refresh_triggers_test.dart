@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:ahorra_app/app/app.dart';
 import 'package:ahorra_app/app/app_providers.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
+import 'package:ahorra_app/features/accounts/domain/account.dart';
+import 'package:ahorra_app/features/accounts/domain/account_balance.dart';
+import 'package:ahorra_app/features/accounts/domain/accounts_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_repository.dart';
 import 'package:ahorra_app/features/auth/domain/auth_tokens.dart';
 import 'package:ahorra_app/features/auth/domain/pin_store.dart';
@@ -28,6 +31,39 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
+class _FakeAccountsRepository implements AccountsRepository {
+  @override
+  Stream<List<Account>> watchActiveAccounts() => Stream.value(const []);
+
+  @override
+  Stream<Map<String, AccountBalance>> watchLatestBalances() =>
+      Stream.value(const {});
+
+  @override
+  Future<Account> createAccount({
+    required String name,
+    required AccountKind kind,
+    required AccountCurrency currency,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Account> renameAccount({
+    required String accountId,
+    required String name,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteAccount(String accountId) => throw UnimplementedError();
+
+  @override
+  Future<AccountBalance> recordBalance({
+    required String accountId,
+    required Decimal amount,
+    required AccountCurrency currency,
+    required DateTime recordedOn,
+  }) => throw UnimplementedError();
+}
 
 class _FakeAuthRepository implements AuthRepository {
   @override
@@ -263,6 +299,7 @@ Future<void> _pumpAuthenticatedApp(
         authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
         pinStoreProvider.overrideWithValue(_FakePinStore()),
         ratesRepositoryProvider.overrideWithValue(ratesRepository),
+        accountsRepositoryProvider.overrideWithValue(_FakeAccountsRepository()),
         expensesRepositoryProvider.overrideWithValue(_FakeExpensesRepository()),
         goalsRepositoryProvider.overrideWithValue(_FakeGoalsRepository()),
         shoppingRepositoryProvider.overrideWithValue(_FakeShoppingRepository()),

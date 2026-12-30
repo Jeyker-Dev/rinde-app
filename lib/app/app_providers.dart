@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ahorra_app/app/shopping_expense_gateway.dart';
 import 'package:ahorra_app/core/db/database_provider.dart';
+import 'package:ahorra_app/core/money/money_format.dart';
 import 'package:ahorra_app/core/network/api_dio_provider.dart';
 import 'package:ahorra_app/core/sync/sync_api.dart';
 import 'package:ahorra_app/core/sync/sync_engine.dart';
@@ -11,6 +12,7 @@ import 'package:ahorra_app/features/accounts/data/drift_accounts_repository.dart
 import 'package:ahorra_app/features/accounts/domain/account.dart';
 import 'package:ahorra_app/features/accounts/domain/account_balance.dart';
 import 'package:ahorra_app/features/accounts/domain/accounts_repository.dart';
+import 'package:ahorra_app/features/accounts/domain/available_balance.dart';
 import 'package:ahorra_app/features/accounts/presentation/accounts_providers.dart';
 import 'package:ahorra_app/features/auth/data/auth_session_delegate.dart';
 import 'package:ahorra_app/features/auth/presentation/auth_providers.dart';
@@ -27,6 +29,7 @@ import 'package:ahorra_app/features/goals/domain/goal.dart';
 import 'package:ahorra_app/features/goals/domain/goal_contribution.dart';
 import 'package:ahorra_app/features/goals/domain/goals_repository.dart';
 import 'package:ahorra_app/features/goals/presentation/goals_providers.dart';
+import 'package:ahorra_app/features/home/presentation/available_balance_card.dart';
 import 'package:ahorra_app/features/rates/domain/exchange_rate.dart';
 import 'package:ahorra_app/features/rates/domain/rate_calculations.dart';
 import 'package:ahorra_app/features/rates/presentation/rates_providers.dart';
@@ -203,6 +206,68 @@ final accountsRatesProvider = Provider<AccountsRatesSnapshot>((ref) {
     isOfflineFallback: refreshState.isOfflineFallback,
   );
 });
+
+/// Bridges `features/accounts` and `features/rates` into `features/home`
+/// without cross-feature imports.
+final homeAvailableSummaryProvider =
+    Provider.autoDispose<AsyncValue<HomeAvailableSummary>>((ref) {
+      final repository = ref.watch(accountsRepositoryProvider);
+      final accountsAsync = ref.watch(activeAccountsProvider(repository));
+      final balancesAsync = ref.watch(
+        latestAccountBalancesProvider(repository),
+      );
+      final rates = ref.watch(accountsRatesProvider);
+
+      if (accountsAsync.hasError) {
+        return AsyncError(accountsAsync.error!, accountsAsync.stackTrace!);
+      }
+      if (balancesAsync.hasError) {
+        return AsyncError(balancesAsync.error!, balancesAsync.stackTrace!);
+      }
+      if (!accountsAsync.hasValue || !balancesAsync.hasValue) {
+        return const AsyncLoading();
+      }
+
+      final available = computeAvailableBalance(
+        accountsAsync.value!,
+        balancesAsync.value!.values.toList(),
+        bcvRate: rates.bcvValue,
+        usdtRate: rates.usdtValue,
+      );
+
+      return AsyncData(_toHomeAvailableSummary(available));
+    });
+
+HomeAvailableSummary _toHomeAvailableSummary(AvailableBalance available) {
+  final activeAccountsCount =
+      available.accountBalances.length +
+      available.accountsWithoutBalance.length;
+  if (activeAccountsCount == 0) {
+    return const HomeAvailableSummary(
+      usdText: '—',
+      bcvBsText: '—',
+      usdtBsText: '—',
+      accountsWithoutBalanceCount: 0,
+      activeAccountsCount: 0,
+      isEmpty: true,
+    );
+  }
+
+  return HomeAvailableSummary(
+    usdText: available.totalUsd == null
+        ? '—'
+        : formatVeDecimal(available.totalUsd!),
+    bcvBsText: available.totalVes == null
+        ? '—'
+        : formatVeDecimal(available.totalVes!),
+    usdtBsText: available.totalVesUsdt == null
+        ? '—'
+        : formatVeDecimal(available.totalVesUsdt!),
+    accountsWithoutBalanceCount: available.accountsWithoutBalance.length,
+    activeAccountsCount: activeAccountsCount,
+    isEmpty: false,
+  );
+}
 
 /// Offline-first repository for accounts and balance snapshots.
 final accountsRepositoryProvider = Provider<AccountsRepository>((ref) {
